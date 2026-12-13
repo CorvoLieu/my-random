@@ -1,0 +1,122 @@
+/**
+ * Glue between the view switch (wheel <-> sticks) and the DOM. Owns the
+ * segmented toggle, shows/hides the wheel vs. sticks stage, and swaps the
+ * wording that differs between views. The view itself lives only in memory
+ * here (see src/view.ts) — it is never written to the URL or storage, and
+ * switching it never touches location.hash.
+ */
+import { DEFAULT_VIEW, type View } from "./view";
+import { drawSticks } from "./sticks/render";
+
+const $ = <T extends Element = HTMLElement>(sel: string): T =>
+  document.querySelector(sel) as T;
+
+export interface ViewUIHandlers {
+  /**
+   * Called when SHAKE / XIN XĂM is pressed (click or Space). The race runner
+   * (a later ticket) is wired in here.
+   */
+  onShake: () => void;
+  /** Current entries, drawn as resting sticks while no race is running. */
+  getNames: () => string[];
+}
+
+export interface ViewUI {
+  getView: () => View;
+  /** Redraw the resting cup, e.g. after the entries change. */
+  redraw: () => void;
+}
+
+/** Resting heights for the idle cup: a fixed, gentle up-and-down pattern so names peek out. */
+const restHeight = (i: number): number => 0.18 + 0.14 * (((i * 37) % 7) / 6);
+
+const PANEL_HEADING: Record<View, string> = {
+  wheel: "Set up the wheel",
+  sticks: "Set up the draw",
+};
+const SPIN_LABEL: Record<View, string> = {
+  wheel: "Spin time",
+  sticks: "Race time",
+};
+const REMOVE_LABEL: Record<View, string> = {
+  wheel: "Remove from wheel",
+  sticks: "Remove from draw",
+};
+const COPY_NOTE =
+  "Anyone who opens this link gets the same entries, title, music and settings — in either view.";
+const HINT: Record<View, string> = {
+  wheel: "Click SPIN or press Space. Press M to pause or play the music.",
+  sticks:
+    "Click XIN XĂM or press Space to shake the cup. Press M to pause or play the music.",
+};
+
+export function initViewUI(handlers: ViewUIHandlers): ViewUI {
+  let view: View = DEFAULT_VIEW;
+
+  const wheelRadio = $<HTMLInputElement>("#viewWheel");
+  const sticksRadio = $<HTMLInputElement>("#viewSticks");
+  const wheelCanvas = $<HTMLCanvasElement>("#wheel");
+  const sticksCanvas = $<HTMLCanvasElement>("#sticks");
+  const pointer = $<HTMLElement>(".ptr");
+  const spinBtn = $<HTMLButtonElement>("#spinBtn");
+  const shakeBtn = $<HTMLButtonElement>("#shakeBtn");
+  const panelHeading = $<HTMLElement>("#panelHeading");
+  const spinLabel = $<HTMLElement>("#spinLabel");
+  const removeBtn = $<HTMLElement>("#removeW");
+  const copyMsg = $<HTMLElement>("#copyMsg");
+  const hint = $<HTMLElement>("#hintTxt");
+
+  /** Draws the cup at rest with the current names. drawSticks sizes the canvas for devicePixelRatio. */
+  function drawResting() {
+    if (view !== "sticks") return;
+    const w = sticksCanvas.clientWidth;
+    const h = sticksCanvas.clientHeight;
+    const ctx = sticksCanvas.getContext("2d");
+    if (!w || !h || !ctx) return;
+    const names = handlers.getNames();
+    drawSticks(ctx, w, h, {
+      names,
+      heights: names.map((_, i) => restHeight(i)),
+      cupShake: 0,
+      time: 0,
+    });
+  }
+
+  function applyView() {
+    const sticks = view === "sticks";
+    wheelCanvas.hidden = sticks;
+    pointer.hidden = sticks;
+    spinBtn.hidden = sticks;
+    sticksCanvas.hidden = !sticks;
+    shakeBtn.hidden = !sticks;
+    wheelRadio.checked = !sticks;
+    sticksRadio.checked = sticks;
+    panelHeading.textContent = PANEL_HEADING[view];
+    spinLabel.textContent = SPIN_LABEL[view];
+    removeBtn.textContent = REMOVE_LABEL[view];
+    copyMsg.textContent = COPY_NOTE;
+    hint.textContent = HINT[view];
+    drawResting();
+  }
+
+  function setView(v: View) {
+    if (v === view) return;
+    view = v;
+    applyView();
+  }
+
+  wheelRadio.addEventListener("change", () => {
+    if (wheelRadio.checked) setView("wheel");
+  });
+  sticksRadio.addEventListener("change", () => {
+    if (sticksRadio.checked) setView("sticks");
+  });
+  shakeBtn.addEventListener("click", handlers.onShake);
+
+  new ResizeObserver(drawResting).observe(sticksCanvas);
+  if (document.fonts) document.fonts.ready.then(drawResting);
+
+  applyView();
+
+  return { getView: () => view, redraw: drawResting };
+}

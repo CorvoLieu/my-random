@@ -2,6 +2,7 @@
 import "./styles/base.css";
 import "./styles/layout.css";
 import "./styles/wheel.css";
+import "./styles/sticks.css";
 import "./styles/panel.css";
 import "./styles/popup.css";
 import "./styles/sound-banner.css";

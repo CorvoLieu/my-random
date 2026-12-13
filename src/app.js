@@ -4,6 +4,7 @@ import { defaultState } from "./state";
 import { parseState, serializeState } from "./url";
 import { parseMusicLink, youtubeLink } from "./music-link";
 import { pickIndex, secureRandom, shuffle } from "./random";
+import { initViewUI } from "./view-ui";
 
 const $ = (s) => document.querySelector(s);
 const TAU = Math.PI * 2;
@@ -21,6 +22,7 @@ const COLORS = [
   "#7cb342",
   "#d81b60",
 ];
+let viewUI = null; // set once the view switch is wired up (see "view switch" below)
 let S = defaultState(),
   rot = 0,
   spinning = false,
@@ -54,6 +56,7 @@ function sync() {
   $("#mbtn").hidden =
     S.music === "none" && !S.yt && !S.ytlist && !S.musicurl;
   draw();
+  if (viewUI) viewUI.redraw();
 }
 function toForm() {
   $("#title").value = S.title;
@@ -757,13 +760,21 @@ function unlock(e) {
 window.addEventListener("pointerdown", unlock, true);
 window.addEventListener("keydown", unlock, true);
 
+/* ---------- view switch (wheel <-> sticks) ---------- */
+function shake() {
+  // Ticket 2: the sticks view exists but doesn't race yet; a later ticket
+  // wires up the real draw here.
+}
+viewUI = initViewUI({ onShake: shake, getNames: () => S.items });
+
 /* ---------- events ---------- */
 $("#spinBtn").addEventListener("click", spin);
 document.addEventListener("keydown", (e) => {
   const typing = /INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName);
   if (e.code === "Space" && !typing) {
     e.preventDefault();
-    spin();
+    if (viewUI.getView() === "wheel") spin();
+    else shake();
   }
   if (
     (e.key === "m" || e.key === "M") &&
