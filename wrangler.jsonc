@@ -1,16 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "link-wheel",
-  "compatibility_date": "2026-12-13",
-  // Static-only Worker: serves the Vite build output.
-  "assets": {
-    "directory": "./dist",
-    "not_found_handling": "single-page-application"
-  },
-  "env": {
-    "production": {
-      // Keep the same Worker name instead of the default "link-wheel-production".
-      "name": "link-wheel"
-    }
-  }
+  // Cloudflare Pages project: must match --project-name in the workflow.
+  "name": "random-wheel",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-12-13"
 }
