@@ -3,6 +3,7 @@
 import { defaultState } from "./state";
 import { parseState, serializeState } from "./url";
 import { parseMusicLink, youtubeLink } from "./music-link";
+import { pickIndex, secureRandom, shuffle } from "./random";
 
 const $ = (s) => document.querySelector(s);
 const TAU = Math.PI * 2;
@@ -161,14 +162,13 @@ const idxAt = (r) => {
     a = ((-r % TAU) + TAU) % TAU;
   return Math.floor(a / (TAU / n)) % n;
 };
-const rand = () =>
-  crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+const rand = secureRandom;
 
 /* How a spin moves. The winner is always picked fairly first; this only decides how the wheel gets there.
    Returns the winner, where the wheel stops, and its position t seconds into the spin. */
 function planSpin(n, from, D, ending) {
   const seg = TAU / n,
-    win = Math.floor(rand() * n);
+    win = pickIndex(n, rand);
   if (ending !== "dramatic") {
     /* Natural: one smooth slow-down, like a real wheel losing speed. It never speeds up or pauses.
        Where it stops inside the winner's slice is random, and so is how long the slow tail lasts
@@ -819,10 +819,7 @@ $("#ending").addEventListener("change", () => {
 $("#preview").addEventListener("click", toggleMusic);
 $("#mbtn").addEventListener("click", toggleMusic);
 $("#shuffle").addEventListener("click", () => {
-  for (let i = S.items.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [S.items[i], S.items[j]] = [S.items[j], S.items[i]];
-  }
+  shuffle(S.items, rand);
   $("#items").value = S.items.join("\n");
   sync();
 });
