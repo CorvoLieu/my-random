@@ -1,0 +1,128 @@
+.card {
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  padding: clamp(16px, 2.5vw, 26px);
+  box-shadow: 6px 6px 0 var(--ink);
+}
+.card h2 {
+  font-size: 20px;
+  margin: 0 0 12px;
+}
+label {
+  display: block;
+  font-weight: 600;
+  font-size: 14px;
+  margin: 14px 0 6px;
+}
+label:first-of-type {
+  margin-top: 0;
+}
+input[type="text"],
+input[type="url"],
+select,
+textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+}
+textarea {
+  min-height: 150px;
+  resize: vertical;
+  line-height: 1.4;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--acc);
+  outline-offset: 2px;
+}
+.row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.row > * {
+  flex: 1 1 140px;
+}
+.btn {
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  border: 2px solid var(--ink);
+  background: var(--card);
+  font-weight: 600;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.btn.pri {
+  background: var(--ink);
+  color: var(--card);
+}
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--acc);
+}
+.chk {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-weight: 400;
+  font-size: 15px;
+  margin-top: 14px;
+}
+.chk input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--acc);
+}
+.small {
+  font-size: 13px;
+  color: var(--mute);
+  margin: 6px 0 0;
+}
+.link {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 13px !important;
+}
+#ytwrap {
+  margin-top: 12px;
+  width: 100%;
+  aspect-ratio: 16/9;
+  min-height: 200px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #000;
+}
+#ytwrap[hidden] {
+  display: none;
+}
+#ytwrap iframe,
+#ytbox {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border: 0;
+}
+#ytmsg {
+  color: var(--acc);
+  font-weight: 600;
+}
+.hist {
+  margin: 8px 0 0;
+  padding-left: 1.4em;
+  color: var(--mute);
+  font-size: 15px;
+  max-height: 160px;
+  overflow: auto;
+}
+.hist li:first-child {
+  color: var(--ink);
+  font-weight: 600;
+}

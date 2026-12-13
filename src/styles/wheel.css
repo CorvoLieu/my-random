@@ -1,0 +1,112 @@
+.stage {
+  position: relative;
+  width: min(100%, 600px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.28));
+}
+.ptr {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 20px solid transparent;
+  border-right: 20px solid transparent;
+  border-top: 38px solid #1d1a14;
+  z-index: 2;
+  filter: drop-shadow(0 2px 0 #fff);
+}
+.ptr {
+  transform-origin: 50% 0;
+}
+@keyframes flick {
+  from {
+    transform: translateX(-50%) rotate(-16deg);
+  }
+  to {
+    transform: translateX(-50%) rotate(0);
+  }
+}
+.ptr.f {
+  animation: flick 0.14s ease-out;
+}
+.hub {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 23%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 6px solid #fff;
+  background: #1d1a14;
+  color: #ffcf3f;
+  font-weight: 800;
+  font-size: clamp(16px, 3vw, 24px);
+  cursor: pointer;
+  z-index: 2;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+}
+.hub:active {
+  transform: translate(-50%, -48%);
+}
+.hub:disabled {
+  cursor: default;
+  opacity: 0.85;
+}
+.under {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+.hint {
+  text-align: center;
+  color: var(--mute);
+  font-size: 14px;
+  margin: 0;
+}
+.btn.mb {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 180px;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+.mb[hidden] {
+  display: none;
+}
+.mb .ico {
+  width: 12px;
+  height: 14px;
+  flex: none;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.mb[aria-pressed="true"] .ico {
+  clip-path: polygon(
+    0 0,
+    35% 0,
+    35% 100%,
+    0 100%,
+    0 0,
+    65% 0,
+    100% 0,
+    100% 100%,
+    65% 100%,
+    65% 0
+  );
+}

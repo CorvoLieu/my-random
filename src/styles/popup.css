@@ -1,0 +1,43 @@
+.pop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  z-index: 10;
+}
+.pop[hidden] {
+  display: none;
+}
+.pop .card {
+  max-width: 440px;
+  width: 100%;
+  text-align: center;
+}
+.pop .who {
+  font-size: clamp(28px, 6vw, 46px);
+  font-weight: 800;
+  line-height: 1.1;
+  margin: 6px 0 20px;
+  overflow-wrap: anywhere;
+}
+.pop .row {
+  justify-content: center;
+}
+.pop .row > * {
+  flex: 0 0 auto;
+}
+@keyframes popin {
+  from {
+    transform: scale(0.8);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.pop:not([hidden]) .card {
+  animation: popin 0.25s ease-out;
+}

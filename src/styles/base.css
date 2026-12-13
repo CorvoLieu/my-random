@@ -1,0 +1,60 @@
+/* VOICE: playful game-show, loud but tidy
+   IDEA: a fairground prize wheel hung on a sunflower booth wall
+   PICTURE: the wheel itself, large, with a black pointer flag
+   COLOUR+TYPE: sunflower ground, black rim, candy segments; Rubik throughout
+   LAYOUT: wheel left, control card right; stacks below 860px */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffcf3f, #211a07);
+  --ink: light-dark(#1d1a14, #fff3d6);
+  --card: light-dark(#fffdf6, #2e2610);
+  --line: light-dark(#e6d39a, #4d4122);
+  --acc: light-dark(#d7351f, #ff7a5c);
+  --mute: light-dark(#6b5f45, #cdbd93);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    16px/1.55 Rubik,
+    system-ui,
+    sans-serif;
+  overflow-x: clip;
+}
+.band {
+  padding: clamp(20px, 4vw, 56px) max(5vw, 16px);
+}
+h1 {
+  font-size: clamp(30px, 5vw, 48px);
+  line-height: 1.05;
+  margin: 0 0 18px;
+  font-weight: 800;
+  text-wrap: balance;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  font-size: 16px;
+  color: inherit;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,0 +1,20 @@
+#sound {
+  position: fixed;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 9;
+  max-width: calc(100% - 32px);
+  min-height: 48px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: 2px solid #fff;
+  background: #1d1a14;
+  color: #ffcf3f;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+}
+#sound[hidden] {
+  display: none;
+}
