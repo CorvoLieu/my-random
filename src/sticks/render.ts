@@ -1,0 +1,297 @@
+/**
+ * Draws the Xin xăm cup scene: a red lacquer cup with gold bands, bamboo sticks fanning out of
+ * its mouth, leaders glowing gold, and fallen sticks resting on the floor. Pure drawing — no
+ * timing loop and no randomness live here; the caller supplies `time` as a phase and `heights` /
+ * `fallen` as already-decided state. A later ticket maps the race plan onto this scene.
+ */
+import { cupGeometry, layoutSticks, type CupGeometry } from "./layout";
+import { ellipsize } from "./text";
+
+export interface StickScene {
+  names: string[];
+  /** 0..1 inside the cup, >1 out of the cup. */
+  heights: number[];
+  /** 0..1, drives wobble/tilt. */
+  cupShake: number;
+  /** Seconds, phase for the wobble. */
+  time: number;
+  /** Sticks to glow (leaders). */
+  highlight?: number[];
+  /** Sticks tumbling out to the floor, progress 0..1. */
+  fallen?: { index: number; progress: number }[];
+  /** 1 = whole cup, >1 zooms toward the cup's mouth. */
+  zoom?: number;
+}
+
+const TAU = Math.PI * 2;
+
+const CUP_RED = "#b3241b";
+const CUP_RED_DARK = "#7c140f";
+const CUP_RED_LIGHT = "#d8493a";
+const GOLD = "#e8b84b";
+const GOLD_DARK = "#a9791f";
+const STICK_COLOR = "#d9c48a";
+const STICK_SHADE = "#b89f66";
+const INK = "#2a1a12";
+
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+
+export function drawSticks(
+  ctx: CanvasRenderingContext2D,
+  cssW: number,
+  cssH: number,
+  scene: StickScene,
+): void {
+  const cv = ctx.canvas;
+  const d = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+  const W = Math.round(cssW * d);
+  const H = Math.round(cssH * d);
+  if (!W || !H) return;
+  if (cv.width !== W) cv.width = W;
+  if (cv.height !== H) cv.height = H;
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  ctx.scale(d, d); // draw everything below in CSS-pixel units
+
+  const geo = cupGeometry(cssW, cssH);
+  const zoom = clamp(scene.zoom ?? 1, 1, 4);
+  if (zoom > 1) {
+    ctx.translate(geo.cx, geo.mouthY);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-geo.cx, -geo.mouthY);
+  }
+
+  drawFloor(ctx, cssW, geo);
+  drawFallenSticks(ctx, cssW, cssH, scene, geo);
+
+  const shake = clamp(scene.cupShake ?? 0, 0, 1);
+  const tilt =
+    Math.sin(scene.time * 9) * 0.05 * shake + Math.sin(scene.time * 23 + 1) * 0.02 * shake;
+  const jitterX = Math.sin(scene.time * 31 + 2) * 3 * shake;
+
+  ctx.save();
+  ctx.translate(geo.cx + jitterX, geo.cupBottomY);
+  ctx.rotate(tilt);
+  ctx.translate(-geo.cx, -geo.cupBottomY);
+
+  drawCupBody(ctx, geo);
+  drawStandingSticks(ctx, cssW, cssH, scene, geo);
+  drawCupMouth(ctx, geo);
+
+  ctx.restore();
+  ctx.restore();
+}
+
+function widthAt(geo: CupGeometry, y: number): number {
+  const t = clamp((y - geo.cupTopY) / (geo.cupBottomY - geo.cupTopY), 0, 1);
+  return geo.cupHalfWidthTop + (geo.cupHalfWidthBottom - geo.cupHalfWidthTop) * t;
+}
+
+function drawFloor(ctx: CanvasRenderingContext2D, w: number, geo: CupGeometry): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(geo.cx, geo.floorY, w * 0.5, Math.max(4, w * 0.015), 0, 0, TAU);
+  ctx.fillStyle = "rgba(0,0,0,0.18)";
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawGoldBand(ctx: CanvasRenderingContext2D, geo: CupGeometry, yCenter: number, bandH: number): void {
+  const halfW = widthAt(geo, yCenter);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(geo.cx - halfW, yCenter - bandH / 2, halfW * 2, bandH);
+  const grad = ctx.createLinearGradient(geo.cx - halfW, 0, geo.cx + halfW, 0);
+  grad.addColorStop(0, GOLD_DARK);
+  grad.addColorStop(0.5, GOLD);
+  grad.addColorStop(1, GOLD_DARK);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawCupBody(ctx: CanvasRenderingContext2D, geo: CupGeometry): void {
+  const { cx, cupTopY, cupBottomY, cupHalfWidthTop, cupHalfWidthBottom } = geo;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx - cupHalfWidthTop, cupTopY);
+  ctx.lineTo(cx + cupHalfWidthTop, cupTopY);
+  ctx.lineTo(cx + cupHalfWidthBottom, cupBottomY);
+  ctx.quadraticCurveTo(cx, cupBottomY + 10, cx - cupHalfWidthBottom, cupBottomY);
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(cx - cupHalfWidthTop, cupTopY, cx + cupHalfWidthTop, cupTopY);
+  grad.addColorStop(0, CUP_RED_DARK);
+  grad.addColorStop(0.5, CUP_RED_LIGHT);
+  grad.addColorStop(1, CUP_RED);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = GOLD_DARK;
+  ctx.stroke();
+  ctx.restore();
+
+  const bandH = Math.max(3, (cupBottomY - cupTopY) * 0.08);
+  drawGoldBand(ctx, geo, cupTopY + (cupBottomY - cupTopY) * 0.3, bandH);
+  drawGoldBand(ctx, geo, cupTopY + (cupBottomY - cupTopY) * 0.75, bandH);
+}
+
+function drawCupMouth(ctx: CanvasRenderingContext2D, geo: CupGeometry): void {
+  const rx = geo.cupHalfWidthTop;
+  const ry = Math.max(5, rx * 0.22);
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(geo.cx, geo.mouthY, rx, ry, 0, 0, TAU);
+  ctx.fillStyle = "#3a0f0b";
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = GOLD;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Draws a bamboo stick shaft from `top` to `bottom` (y, centered on x=0) in the current transform. */
+function drawStickShaft(ctx: CanvasRenderingContext2D, width: number, top: number, bottom: number): void {
+  const w = width;
+  ctx.beginPath();
+  const withRoundRect = ctx as CanvasRenderingContext2D & {
+    roundRect?: (x: number, y: number, w: number, h: number, r: number) => void;
+  };
+  if (withRoundRect.roundRect) withRoundRect.roundRect(-w / 2, top, w, bottom - top, w / 2.4);
+  else ctx.rect(-w / 2, top, w, bottom - top);
+  const grad = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
+  grad.addColorStop(0, STICK_SHADE);
+  grad.addColorStop(0.5, STICK_COLOR);
+  grad.addColorStop(1, STICK_SHADE);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(60,40,20,0.5)";
+  ctx.stroke();
+
+  ctx.save();
+  ctx.strokeStyle = "rgba(60,40,20,0.35)";
+  ctx.lineWidth = 1;
+  for (let y = top + 14; y < bottom; y += 16) {
+    ctx.beginPath();
+    ctx.moveTo(-w / 2, y);
+    ctx.lineTo(w / 2, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Writes `name` along the visible (out-of-cup) part of a rooted, upright stick, reading bottom-to-top. */
+function drawRisingLabel(
+  ctx: CanvasRenderingContext2D,
+  name: string,
+  tipRise: number,
+  fontSize: number,
+): void {
+  const padding = 4;
+  if (tipRise < fontSize * 0.6) return;
+  const labelLen = Math.max(10, tipRise - padding * 2);
+  ctx.save();
+  ctx.font = `600 ${fontSize}px Rubik, sans-serif`;
+  ctx.fillStyle = INK;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.translate(0, -padding - labelLen / 2);
+  ctx.rotate(-Math.PI / 2);
+  const label = ellipsize(name, (candidate) => ctx.measureText(candidate).width <= labelLen);
+  ctx.fillText(label, 0, 0);
+  ctx.restore();
+}
+
+function drawStandingSticks(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  scene: StickScene,
+  geo: CupGeometry,
+): void {
+  const n = scene.names.length;
+  const layout = layoutSticks(n, w, h);
+  const fallenSet = new Set((scene.fallen ?? []).map((f) => f.index));
+  const highlightSet = new Set(scene.highlight ?? []);
+  const pokeLen = (geo.cupBottomY - geo.cupTopY) * 0.95;
+  const shake = clamp(scene.cupShake ?? 0, 0, 1);
+
+  for (let i = 0; i < n; i++) {
+    if (fallenSet.has(i)) continue;
+    const L = layout[i];
+    const height = scene.heights[i] ?? 0;
+    const tipRise = Math.max(0, height) * pokeLen;
+    const sway = Math.sin(scene.time * 4 + i * 1.7) * 0.012 * shake;
+
+    ctx.save();
+    ctx.translate(L.x, geo.mouthY);
+    ctx.rotate(L.angle + sway);
+
+    const isLeader = highlightSet.has(i);
+    if (isLeader) {
+      ctx.shadowColor = GOLD;
+      ctx.shadowBlur = 16 + Math.sin(scene.time * 6) * 4;
+    }
+    drawStickShaft(ctx, L.width, -tipRise, 10);
+    ctx.shadowBlur = 0;
+    ctx.shadowColor = "transparent";
+
+    drawRisingLabel(ctx, scene.names[i] ?? "", tipRise, L.fontSize);
+    ctx.restore();
+  }
+}
+
+function drawFallenSticks(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  scene: StickScene,
+  geo: CupGeometry,
+): void {
+  const list = scene.fallen ?? [];
+  if (!list.length) return;
+  const layout = layoutSticks(scene.names.length, w, h);
+  const pokeLen = (geo.cupBottomY - geo.cupTopY) * 0.95;
+
+  list.forEach((f, order) => {
+    const L = layout[f.index];
+    if (!L) return;
+    const p = clamp(f.progress, 0, 1);
+    const ease = 1 - Math.pow(1 - p, 3);
+
+    const startX = L.x + Math.sin(L.angle) * pokeLen * 1.05;
+    const startY = geo.mouthY - Math.cos(L.angle) * pokeLen * 1.05;
+    const spread = (order - (list.length - 1) / 2) * (L.width + 6);
+    const restX = geo.cx + spread;
+    const restY = geo.floorY - L.width * 0.4;
+    const arc = Math.sin(p * Math.PI) * pokeLen * 0.25;
+
+    const x = startX + (restX - startX) * ease;
+    const y = startY + (restY - startY) * ease - arc;
+    // Falls flat away from center, tumbling on the way but settling exactly at restAngle by p=1.
+    const restAngle = L.angle >= 0 ? Math.PI / 2 : -Math.PI / 2;
+    const wobble = Math.sin(p * TAU * 2) * (1 - ease) * 0.6;
+    const rot = L.angle + (restAngle - L.angle) * ease + wobble;
+
+    const stickLen = Math.max(40, pokeLen * 0.55);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    drawStickShaft(ctx, L.width, -stickLen / 2, stickLen / 2);
+    ctx.restore();
+
+    if (p >= 0.98) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.font = `600 ${L.fontSize}px Rubik, sans-serif`;
+      ctx.fillStyle = INK;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const maxLen = stickLen * 0.85;
+      const label = ellipsize(scene.names[f.index] ?? "", (c) => ctx.measureText(c).width <= maxLen);
+      ctx.fillText(label, 0, 0);
+      ctx.restore();
+    }
+  });
+}
