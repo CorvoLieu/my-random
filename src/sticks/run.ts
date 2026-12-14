@@ -8,6 +8,7 @@
 import { secureRandom, seededRng, pickIndex } from "../random";
 import { planStickRace, type StickEvent } from "./plan";
 import { drawSticks, type StickScene } from "./render";
+import type { StickSfx } from "./sfx";
 
 export interface RunStickRaceOptions {
   canvas: HTMLCanvasElement;
@@ -16,6 +17,8 @@ export interface RunStickRaceOptions {
   ending: "natural" | "dramatic";
   /** Called for every choreography event as the race crosses it, in addition to the built-in banner/ticker. */
   onEvent?: (event: StickEvent) => void;
+  /** Sound effects engine; driven frame-by-frame and on choreography events. Silent race if omitted. */
+  sfx?: StickSfx;
   onDone: (winner: number, order: number[]) => void;
 }
 
@@ -63,6 +66,14 @@ function zoomAt(planT: number, duration: number, reducedMotion: boolean): number
   return 1 + (MAX_ZOOM - 1) * u;
 }
 
+/** 0 outside the climax window, ramping linearly to 1 by the end of the race. Drives the
+ *  accelerating trống beat; unlike zoomAt's easing, this stays linear so the beat speeds up evenly. */
+function climaxProgressAt(planT: number, duration: number): number {
+  const climaxStart = duration * CLIMAX_FRACTION;
+  if (duration <= climaxStart) return 0;
+  return clamp((planT - climaxStart) / (duration - climaxStart), 0, 1);
+}
+
 /** Indices of the two tallest sticks, for the leader glow. */
 function topTwo(heights: number[]): number[] {
   let bestI = -1;
@@ -91,7 +102,7 @@ const reducedMotionQuery = (): boolean =>
 
 /** Starts a race on `canvas` and returns a cancel function. Safe to call cancel at any time. */
 export function runStickRace(opts: RunStickRaceOptions): () => void {
-  const { canvas, names, duration, ending, onEvent, onDone } = opts;
+  const { canvas, names, duration, ending, onEvent, onDone, sfx } = opts;
   const ctx = canvas.getContext("2d");
   const count = names.length;
   if (count < 1) return () => {};
@@ -126,6 +137,8 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
   let finishStartMs = 0;
   const t0 = performance.now();
 
+  sfx?.reset();
+
   function processEvents(planT: number, nowMs: number) {
     while (eventPtr < plan.events.length && plan.events[eventPtr].t <= planT) {
       const event = plan.events[eventPtr++];
@@ -135,6 +148,7 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
         popupExpiresAtMs = nowMs + POPUP_MS;
         setTicker("Suýt nữa! (So close!)");
         tickerExpiresAtMs = nowMs + POPUP_MS;
+        sfx?.sting();
       } else if (event.type === "leadChange") {
         if (nowMs - lastTickerAtMs >= TICKER_MIN_GAP_MS) {
           const name = names[event.to] ?? "";
@@ -142,6 +156,10 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
           tickerExpiresAtMs = nowMs + TICKER_MS;
           lastTickerAtMs = nowMs;
         }
+      } else if (event.type === "doubleFall") {
+        sfx?.doubleFall();
+      } else if (event.type === "finish") {
+        sfx?.finish();
       }
     }
   }
@@ -205,6 +223,7 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
       if (wallElapsed < duration) {
         const planT = mapRaceTime(wallElapsed, duration);
         processEvents(planT, now);
+        sfx?.tick(plan.shakeAt(planT), climaxProgressAt(planT, duration));
         renderRacing(planT, now);
         rafId = requestAnimationFrame(frame);
         return;
@@ -233,5 +252,6 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
     cancelAnimationFrame(rafId);
     setBanner("");
     setTicker("");
+    sfx?.reset();
   };
 }

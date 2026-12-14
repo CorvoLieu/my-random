@@ -7,6 +7,7 @@ export const MUSIC_PRESETS = [
   "chill",
   "arcade",
   "drumroll",
+  "tet",
 ] as const;
 export type MusicPreset = (typeof MUSIC_PRESETS)[number];
 

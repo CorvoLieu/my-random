@@ -6,6 +6,7 @@ import { parseMusicLink, youtubeLink } from "./music-link";
 import { pickIndex, secureRandom, shuffle } from "./random";
 import { initViewUI } from "./view-ui";
 import { runStickRace } from "./sticks/run";
+import { createStickSfx } from "./sticks/sfx";
 
 const $ = (s) => document.querySelector(s);
 const TAU = Math.PI * 2;
@@ -425,6 +426,25 @@ const TR = {
       }
     },
   },
+  tet: {
+    bpm: 108,
+    play(s, t, sp) {
+      const ch = [
+        [60, 64, 67],
+        [62, 67, 69],
+        [57, 60, 64],
+        [55, 60, 62],
+      ][Math.floor(s / 16) % 4];
+      if (s % 4 === 0) {
+        kick(t, 0.75);
+        tone(ch[0] - 24, t, sp * 3, "triangle", 0.09);
+      }
+      if (s % 8 === 4) noise(t, 0.08, 0.18, 2500);
+      if (s % 2 === 0)
+        tone(ch[(s / 2) % 3] + 12, t, sp * 1.6, "square", 0.08);
+      if (s % 16 === 12) tone(ch[2] + 24, t, sp * 2, "triangle", 0.07);
+    },
+  },
 };
 function sch() {
   const sp = 60 / cur.bpm / 4;
@@ -765,9 +785,12 @@ window.addEventListener("keydown", unlock, true);
 
 /* ---------- view switch (wheel <-> sticks) ---------- */
 const MIN_RACE_S = 5; // a stick race needs at least this long; the stored spin time is untouched
+let stickSfx = null; // one engine per AudioContext, created lazily on the first shake
 function shake() {
   if (cancelRace || !S.items.length) return;
   ensureAC();
+  // No AudioContext (unsupported or blocked): race silently rather than throw every frame.
+  if (!stickSfx && ac && master) stickSfx = createStickSfx(ac, master);
   $("#shakeBtn").disabled = true;
   if (!userPaused) startMusic();
   cancelRace = runStickRace({
@@ -775,6 +798,7 @@ function shake() {
     names: [...S.items],
     duration: Math.max(MIN_RACE_S, S.spin),
     ending: S.ending,
+    sfx: stickSfx,
     onDone: (win) => {
       cancelRace = null;
       $("#shakeBtn").disabled = false;
