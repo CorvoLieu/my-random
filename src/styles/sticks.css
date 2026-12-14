@@ -44,3 +44,32 @@
 #shakeBtn[hidden] {
   display: none;
 }
+.stickBanner,
+.stickTicker {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  pointer-events: none;
+  text-align: center;
+  font-weight: 700;
+  color: #fff6df;
+  background: rgba(20, 8, 6, 0.72);
+  padding: 7px 14px;
+  border-radius: 10px;
+  max-width: 92%;
+  overflow-wrap: anywhere;
+}
+.stickBanner[hidden],
+.stickTicker[hidden] {
+  display: none;
+}
+.stickBanner {
+  top: 8%;
+  font-size: clamp(13px, 2.6vw, 16px);
+}
+.stickTicker {
+  top: 2%;
+  font-size: clamp(11px, 2vw, 13px);
+  opacity: 0.95;
+}

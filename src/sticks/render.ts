@@ -4,7 +4,7 @@
  * timing loop and no randomness live here; the caller supplies `time` as a phase and `heights` /
  * `fallen` as already-decided state. A later ticket maps the race plan onto this scene.
  */
-import { cupGeometry, layoutSticks, type CupGeometry } from "./layout";
+import { cupGeometry, layoutSticks, type CupGeometry, type StickLayout } from "./layout";
 import { ellipsize } from "./text";
 
 export interface StickScene {
@@ -35,6 +35,40 @@ const STICK_SHADE = "#b89f66";
 const INK = "#2a1a12";
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+
+/** Layout only changes with (count, width, height), so skip re-measuring every stick on every
+ *  frame — a 40-60 name race redoes this math at 60fps otherwise. One-entry cache: a resize or
+ *  entry-count change naturally invalidates it since the key changes. */
+let layoutCache: { key: string; result: StickLayout[] } | null = null;
+function cachedLayoutSticks(n: number, w: number, h: number): StickLayout[] {
+  const key = `${n}:${w}:${h}`;
+  if (layoutCache && layoutCache.key === key) return layoutCache.result;
+  const result = layoutSticks(n, w, h);
+  layoutCache = { key, result };
+  return result;
+}
+
+/** Truncating with Intl.Segmenter + binary-search measureText is the expensive part of painting a
+ *  label; cache the result per (name, font size, available-length bucket) so it's only paid once
+ *  per distinct size a name is drawn at, not every frame. Bucketed to a few px so panning/jitter
+ *  in the available length doesn't keep missing the cache. */
+const ellipsizeCache = new Map<string, string>();
+const ELLIPSIZE_CACHE_LIMIT = 1000;
+function cachedEllipsize(
+  ctx: CanvasRenderingContext2D,
+  name: string,
+  fontSize: number,
+  maxLen: number,
+): string {
+  const bucket = Math.round(maxLen / 2) * 2;
+  const key = `${fontSize}|${bucket}|${name}`;
+  const hit = ellipsizeCache.get(key);
+  if (hit !== undefined) return hit;
+  const label = ellipsize(name, (candidate) => ctx.measureText(candidate).width <= bucket);
+  if (ellipsizeCache.size >= ELLIPSIZE_CACHE_LIMIT) ellipsizeCache.clear();
+  ellipsizeCache.set(key, label);
+  return label;
+}
 
 export function drawSticks(
   ctx: CanvasRenderingContext2D,
@@ -198,7 +232,7 @@ function drawRisingLabel(
   ctx.textBaseline = "middle";
   ctx.translate(0, -padding - labelLen / 2);
   ctx.rotate(-Math.PI / 2);
-  const label = ellipsize(name, (candidate) => ctx.measureText(candidate).width <= labelLen);
+  const label = cachedEllipsize(ctx, name, fontSize, labelLen);
   ctx.fillText(label, 0, 0);
   ctx.restore();
 }
@@ -211,7 +245,7 @@ function drawStandingSticks(
   geo: CupGeometry,
 ): void {
   const n = scene.names.length;
-  const layout = layoutSticks(n, w, h);
+  const layout = cachedLayoutSticks(n, w, h);
   const fallenSet = new Set((scene.fallen ?? []).map((f) => f.index));
   const highlightSet = new Set(scene.highlight ?? []);
   const pokeLen = (geo.cupBottomY - geo.cupTopY) * 0.95;
@@ -251,7 +285,7 @@ function drawFallenSticks(
 ): void {
   const list = scene.fallen ?? [];
   if (!list.length) return;
-  const layout = layoutSticks(scene.names.length, w, h);
+  const layout = cachedLayoutSticks(scene.names.length, w, h);
   const pokeLen = (geo.cupBottomY - geo.cupTopY) * 0.95;
 
   list.forEach((f, order) => {
@@ -289,7 +323,7 @@ function drawFallenSticks(
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       const maxLen = stickLen * 0.85;
-      const label = ellipsize(scene.names[f.index] ?? "", (c) => ctx.measureText(c).width <= maxLen);
+      const label = cachedEllipsize(ctx, scene.names[f.index] ?? "", L.fontSize, maxLen);
       ctx.fillText(label, 0, 0);
       ctx.restore();
     }

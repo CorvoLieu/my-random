@@ -19,6 +19,8 @@ export interface ViewUIHandlers {
   onShake: () => void;
   /** Current entries, drawn as resting sticks while no race is running. */
   getNames: () => string[];
+  /** Called right before the view actually changes, so a running race can be cancelled cleanly. */
+  onViewChange?: (view: View) => void;
 }
 
 export interface ViewUI {
@@ -102,6 +104,7 @@ export function initViewUI(handlers: ViewUIHandlers): ViewUI {
 
   function setView(v: View) {
     if (v === view) return;
+    handlers.onViewChange?.(v);
     view = v;
     applyView();
   }

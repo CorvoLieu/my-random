@@ -5,6 +5,7 @@ import { parseState, serializeState } from "./url";
 import { parseMusicLink, youtubeLink } from "./music-link";
 import { pickIndex, secureRandom, shuffle } from "./random";
 import { initViewUI } from "./view-ui";
+import { runStickRace } from "./sticks/run";
 
 const $ = (s) => document.querySelector(s);
 const TAU = Math.PI * 2;
@@ -23,6 +24,7 @@ const COLORS = [
   "#d81b60",
 ];
 let viewUI = null; // set once the view switch is wired up (see "view switch" below)
+let cancelRace = null; // set while a stick race is running; calling it stops the race
 let S = defaultState(),
   rot = 0,
   spinning = false,
@@ -56,7 +58,7 @@ function sync() {
   $("#mbtn").hidden =
     S.music === "none" && !S.yt && !S.ytlist && !S.musicurl;
   draw();
-  if (viewUI) viewUI.redraw();
+  if (viewUI && !cancelRace) viewUI.redraw(); // a running race paints its own frames
 }
 function toForm() {
   $("#title").value = S.title;
@@ -69,6 +71,7 @@ function toForm() {
   $("#ending").value = S.ending;
 }
 function fromForm() {
+  cancelShake();
   S.title = $("#title").value.trim();
   S.items = $("#items")
     .value.split("\n")
@@ -761,11 +764,39 @@ window.addEventListener("pointerdown", unlock, true);
 window.addEventListener("keydown", unlock, true);
 
 /* ---------- view switch (wheel <-> sticks) ---------- */
+const MIN_RACE_S = 5; // a stick race needs at least this long; the stored spin time is untouched
 function shake() {
-  // Ticket 2: the sticks view exists but doesn't race yet; a later ticket
-  // wires up the real draw here.
+  if (cancelRace || !S.items.length) return;
+  ensureAC();
+  $("#shakeBtn").disabled = true;
+  if (!userPaused) startMusic();
+  cancelRace = runStickRace({
+    canvas: $("#sticks"),
+    names: [...S.items],
+    duration: Math.max(MIN_RACE_S, S.spin),
+    ending: S.ending,
+    onDone: (win) => {
+      cancelRace = null;
+      $("#shakeBtn").disabled = false;
+      done(win);
+    },
+  });
 }
-viewUI = initViewUI({ onShake: shake, getNames: () => S.items });
+/* Stops a race that's still running without declaring a winner: view switch, editing entries
+   and a hashchange all need to abandon the current race cleanly rather than let it finish. */
+function cancelShake() {
+  if (!cancelRace) return;
+  cancelRace();
+  cancelRace = null;
+  $("#shakeBtn").disabled = false;
+  if (!S.bg && !previewing) stopMusic();
+  if (viewUI) viewUI.redraw();
+}
+viewUI = initViewUI({
+  onShake: shake,
+  getNames: () => S.items,
+  onViewChange: cancelShake,
+});
 
 /* ---------- events ---------- */
 $("#spinBtn").addEventListener("click", spin);
@@ -830,6 +861,7 @@ $("#ending").addEventListener("change", () => {
 $("#preview").addEventListener("click", toggleMusic);
 $("#mbtn").addEventListener("click", toggleMusic);
 $("#shuffle").addEventListener("click", () => {
+  cancelShake();
   shuffle(S.items, rand);
   $("#items").value = S.items.join("\n");
   sync();
@@ -863,6 +895,7 @@ $("#pop").addEventListener("click", (e) => {
 });
 window.addEventListener("hashchange", () => {
   if (location.hash !== buildHash()) {
+    cancelShake();
     const o = S.yt + S.ytlist + S.ytt;
     S = readURL();
     toForm();
