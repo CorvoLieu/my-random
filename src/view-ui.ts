@@ -84,6 +84,7 @@ export function initViewUI(handlers: ViewUIHandlers): ViewUI {
 
   function applyView() {
     const sticks = view === "sticks";
+    document.body.classList.toggle("tet", sticks);
     wheelCanvas.hidden = sticks;
     pointer.hidden = sticks;
     spinBtn.hidden = sticks;
