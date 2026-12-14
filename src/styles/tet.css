@@ -1,0 +1,155 @@
+/* VOICE: Tết red-and-gold dressing laid over the existing palette variables
+   IDEA: temple lanterns flanking the stage, mai blossom petals drifting behind the content
+   SCOPE: everything here is gated on body.tet, toggled by src/view-ui.ts to match the view
+   CONTRAST: --ink on --bg and --card both clear WCAG AA (checked against both color-scheme branches) */
+
+body.tet {
+  --bg: light-dark(#c81d25, #3a0b0d);
+  --ink: light-dark(#fff6df, #ffe9b3);
+  --card: light-dark(#8a1014, #4a0e10);
+  --line: light-dark(#e0a63c, #caa23c);
+  --acc: light-dark(#ffd54a, #ffcf3f);
+  --mute: light-dark(#f3c77a, #d9b876);
+}
+
+/* Lanterns: static decoration, visible only in the Tết view */
+.tetLantern {
+  display: none;
+  position: fixed;
+  top: 0;
+  width: 46px;
+  height: 130px;
+  pointer-events: none;
+  z-index: 5;
+}
+body.tet .tetLantern {
+  display: block;
+}
+.tetLantern--left {
+  left: clamp(4px, 3vw, 28px);
+}
+.tetLantern--right {
+  right: clamp(4px, 3vw, 28px);
+}
+.tetLantern__string {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 2px;
+  height: 22px;
+  background: var(--acc);
+  transform: translateX(-50%);
+}
+.tetLantern__body {
+  position: absolute;
+  top: 26px;
+  left: 50%;
+  width: 38px;
+  height: 60px;
+  background: radial-gradient(ellipse at 50% 38%, #e8433a, #a3161a);
+  border: 2px solid var(--acc);
+  border-radius: 20px / 26px;
+  transform: translateX(-50%);
+  box-shadow: 0 6px 10px rgba(0, 0, 0, 0.25);
+}
+.tetLantern__cap {
+  position: absolute;
+  left: 50%;
+  width: 20px;
+  height: 8px;
+  background: var(--acc);
+  border-radius: 4px;
+  transform: translateX(-50%);
+}
+.tetLantern__cap--top {
+  top: 22px;
+}
+.tetLantern__cap--bottom {
+  top: 84px;
+}
+.tetLantern__tassel {
+  position: absolute;
+  top: 92px;
+  left: 50%;
+  width: 2px;
+  height: 26px;
+  background: var(--acc);
+  transform: translateX(-50%);
+}
+@media (max-width: 480px) {
+  .tetLantern {
+    top: -18px;
+    transform: scale(0.55);
+  }
+  .tetLantern--left {
+    left: -6px;
+  }
+  .tetLantern--right {
+    right: -6px;
+  }
+}
+
+/* Falling hoa mai petals: capped node count, created by src/tet-decor.ts.
+   Fixed + negative z-index keeps them behind the in-flow page content while
+   body itself stays unpositioned, so no other stacking context is needed. */
+#tetPetals {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+body.tet #tetPetals {
+  display: block;
+}
+.tetPetal {
+  position: absolute;
+  top: -10vh;
+  left: var(--x);
+  width: var(--size);
+  height: var(--size);
+  background: var(--acc);
+  clip-path: polygon(
+    50% 0%,
+    61% 35%,
+    98% 35%,
+    68% 57%,
+    79% 91%,
+    50% 70%,
+    21% 91%,
+    32% 57%,
+    2% 35%,
+    39% 35%
+  );
+  opacity: 0;
+  animation: tetFall var(--dur) linear var(--delay) infinite;
+}
+#tetPetals.tetPaused .tetPetal {
+  animation-play-state: paused;
+}
+@keyframes tetFall {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.9;
+  }
+  25% {
+    transform: translate3d(var(--drift), 30vh, 0) rotate(90deg);
+  }
+  50% {
+    transform: translate3d(calc(var(--drift) * -1), 60vh, 0) rotate(180deg);
+  }
+  75% {
+    transform: translate3d(var(--drift), 90vh, 0) rotate(270deg);
+  }
+  92% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(0, 120vh, 0) rotate(360deg);
+    opacity: 0;
+  }
+}

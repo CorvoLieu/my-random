@@ -16,28 +16,53 @@
     />
   </head>
   <body>
+    <div id="tetPetals" aria-hidden="true"></div>
+    <div class="tetLantern tetLantern--left" aria-hidden="true">
+      <span class="tetLantern__string"></span>
+      <span class="tetLantern__cap tetLantern__cap--top"></span>
+      <span class="tetLantern__body"></span>
+      <span class="tetLantern__cap tetLantern__cap--bottom"></span>
+      <span class="tetLantern__tassel"></span>
+    </div>
+    <div class="tetLantern tetLantern--right" aria-hidden="true">
+      <span class="tetLantern__string"></span>
+      <span class="tetLantern__cap tetLantern__cap--top"></span>
+      <span class="tetLantern__body"></span>
+      <span class="tetLantern__cap tetLantern__cap--bottom"></span>
+      <span class="tetLantern__tassel"></span>
+    </div>
     <main class="band">
       <div class="wrap">
         <section>
           <h1 id="ttl">What’s for lunch?</h1>
+          <div class="viewPick">
+            <label class="srOnly" for="viewSelect">Draw type</label>
+            <span class="viewSelectWrap">
+              <select id="viewSelect" class="viewSelect"></select>
+            </span>
+          </div>
           <div class="stage">
             <div class="ptr" aria-hidden="true"></div>
             <canvas id="wheel" aria-label="Picker wheel"></canvas>
+            <canvas id="sticks" aria-label="Fortune stick draw"></canvas>
+            <div id="stickBanner" class="stickBanner" hidden aria-live="polite"></div>
+            <div id="stickTicker" class="stickTicker" hidden aria-live="polite"></div>
             <button class="hub" id="spinBtn">SPIN</button>
           </div>
           <div class="under">
+            <button class="btn pri shake" id="shakeBtn">XIN XĂM</button>
             <button class="btn mb" id="mbtn" aria-pressed="false">
               <span class="ico" aria-hidden="true"></span
               ><span id="mtxt">Play music</span>
             </button>
-            <p class="hint">
+            <p class="hint" id="hintTxt">
               Click SPIN or press Space. Press M to pause or play the music.
             </p>
           </div>
         </section>
 
         <section class="card">
-          <h2>Set up the wheel</h2>
+          <h2 id="panelHeading">Set up the wheel</h2>
           <label for="title">Title</label>
           <input type="text" id="title" maxlength="80" />
           <label for="items">Entries, one per line</label>
@@ -56,6 +81,7 @@
               <option value="chill">Chill lo-fi</option>
               <option value="arcade">8-bit arcade</option>
               <option value="drumroll">Drum roll</option>
+              <option value="tet">Tết (festive)</option>
             </select>
             <button class="btn" id="preview">Play</button>
           </div>
@@ -81,16 +107,18 @@
               ><input type="range" id="vol" min="0" max="100" />
             </div>
             <div>
-              <label for="spin">Spin time <output id="spinO"></output></label
-              ><input type="range" id="spin" min="2" max="20" />
+              <label for="spin"
+                ><span id="spinLabel">Spin time</span>
+                <output id="spinO"></output></label
+              ><input type="range" id="spin" min="2" max="30" />
             </div>
           </div>
-          <label for="ending">How the wheel stops</label>
+          <label for="ending" id="endingLabel">How the wheel stops</label>
           <select id="ending">
-            <option value="natural">
+            <option value="natural" id="endingNatural">
               Natural: slows down smoothly, like a real wheel
             </option>
-            <option value="dramatic">
+            <option value="dramatic" id="endingDramatic">
               Dramatic: long slow crawl that ends near a line
             </option>
           </select>
@@ -135,6 +163,31 @@
         <div class="row">
           <button class="btn" id="removeW">Remove from wheel</button>
           <button class="btn pri" id="closeW">Keep and close</button>
+        </div>
+      </div>
+    </div>
+    <div
+      class="pop stickPop"
+      id="stickPop"
+      hidden
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="stickPopName"
+      aria-describedby="stickPopHeader stickPopTier stickPopBlessing"
+    >
+      <div class="card scroll">
+        <div class="scroll__header" id="stickPopHeader"></div>
+        <div class="scroll__name" id="stickPopName"></div>
+        <div class="scroll__tier" id="stickPopTier"></div>
+        <p class="scroll__blessing" id="stickPopBlessing"></p>
+        <ol class="podium" id="stickPodium"></ol>
+        <details class="scroll__full">
+          <summary>Show full order</summary>
+          <ol class="scroll__order" id="stickOrderList"></ol>
+        </details>
+        <div class="row">
+          <button class="btn" id="stickRemove">Remove from draw</button>
+          <button class="btn pri" id="stickKeep">Keep and close</button>
         </div>
       </div>
     </div>

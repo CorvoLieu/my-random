@@ -3,6 +3,12 @@
 import { defaultState } from "./state";
 import { parseState, serializeState } from "./url";
 import { parseMusicLink, youtubeLink } from "./music-link";
+import { pickIndex, secureRandom, shuffle } from "./random";
+import { initViewUI } from "./view-ui";
+import { runStickRace } from "./sticks/run";
+import { createStickSfx } from "./sticks/sfx";
+import { pickFortune } from "./sticks/fortune";
+import { doubleFallNote } from "./sticks/history";
 
 const $ = (s) => document.querySelector(s);
 const TAU = Math.PI * 2;
@@ -20,12 +26,15 @@ const COLORS = [
   "#7cb342",
   "#d81b60",
 ];
+let viewUI = null; // set once the view switch is wired up (see "view switch" below)
+let cancelRace = null; // set while a stick race is running; calling it stops the race
 let S = defaultState(),
   rot = 0,
   spinning = false,
   lastIdx = -1,
   results = [],
-  winIdx = -1;
+  winIdx = -1,
+  stickWinIdx = -1;
 
 /* ---------- link <-> state ---------- */
 const readURL = () => parseState(location.search, location.hash);
@@ -53,6 +62,7 @@ function sync() {
   $("#mbtn").hidden =
     S.music === "none" && !S.yt && !S.ytlist && !S.musicurl;
   draw();
+  if (viewUI && !cancelRace) viewUI.redraw(); // a running race paints its own frames
 }
 function toForm() {
   $("#title").value = S.title;
@@ -65,11 +75,15 @@ function toForm() {
   $("#ending").value = S.ending;
 }
 function fromForm() {
-  S.title = $("#title").value.trim();
-  S.items = $("#items")
+  const items = $("#items")
     .value.split("\n")
     .map((x) => x.trim())
     .filter(Boolean);
+  // Only a change to the entries abandons a running race; the race already holds its own copy of
+  // the time, and volume/title/background music don't affect it.
+  if (items.join("\n") !== S.items.join("\n")) cancelShake();
+  S.title = $("#title").value.trim();
+  S.items = items;
   S.spin = +$("#spin").value;
   S.vol = +$("#vol").value;
   S.bg = $("#bg").checked;
@@ -161,14 +175,13 @@ const idxAt = (r) => {
     a = ((-r % TAU) + TAU) % TAU;
   return Math.floor(a / (TAU / n)) % n;
 };
-const rand = () =>
-  crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+const rand = secureRandom;
 
 /* How a spin moves. The winner is always picked fairly first; this only decides how the wheel gets there.
    Returns the winner, where the wheel stops, and its position t seconds into the spin. */
 function planSpin(n, from, D, ending) {
   const seg = TAU / n,
-    win = Math.floor(rand() * n);
+    win = pickIndex(n, rand);
   if (ending !== "dramatic") {
     /* Natural: one smooth slow-down, like a real wheel losing speed. It never speeds up or pauses.
        Where it stops inside the winner's slice is random, and so is how long the slow tail lasts
@@ -212,10 +225,12 @@ function planSpin(n, from, D, ending) {
     },
   };
 }
+let spinId = 0; // bumped to abandon a running spin (see cancelSpin)
 function spin() {
-  if (spinning || !S.items.length) return;
+  if (spinning || cancelRace || !S.items.length) return;
   ensureAC();
   spinning = true;
+  const id = ++spinId;
   $("#spinBtn").disabled = true;
   if (!userPaused) startMusic();
   const D = S.spin,
@@ -223,6 +238,7 @@ function spin() {
     plan = planSpin(S.items.length, from, D, S.ending);
   const t0 = performance.now();
   const step = (now) => {
+    if (id !== spinId) return; // cancelled
     const t = Math.min(D, (now - t0) / 1000);
     rot = from + plan.pos(t);
     draw();
@@ -240,6 +256,35 @@ function spin() {
   };
   requestAnimationFrame(step);
 }
+/* Stops a spin that's still running without declaring a winner (switching away from the wheel). */
+function cancelSpin() {
+  if (!spinning) return;
+  spinId++;
+  spinning = false;
+  $("#spinBtn").disabled = false;
+  if (!S.bg && !previewing) stopMusic();
+}
+/** Adds a winner to the results list (newest first, last 30). */
+function addResult(name) {
+  pushResult({ text: name, note: false });
+}
+/** Adds a race note (not a winner, e.g. two sticks falling together) to the results list. */
+function addResultNote(text) {
+  pushResult({ text, note: true });
+}
+function pushResult(entry) {
+  results.unshift(entry);
+  results = results.slice(0, 30);
+  const ol = $("#hist");
+  ol.innerHTML = "";
+  results.forEach((r) => {
+    const li = document.createElement("li");
+    li.textContent = r.text;
+    if (r.note) li.className = "hist__note";
+    ol.appendChild(li);
+  });
+}
+
 function done(win) {
   spinning = false;
   $("#spinBtn").disabled = false;
@@ -247,18 +292,62 @@ function done(win) {
   fanfare();
   winIdx = win;
   const name = S.items[win];
-  results.unshift(name);
-  results = results.slice(0, 30);
-  const ol = $("#hist");
-  ol.innerHTML = "";
-  results.forEach((r) => {
-    const li = document.createElement("li");
-    li.textContent = r;
-    ol.appendChild(li);
-  });
+  addResult(name);
   $("#who").textContent = name;
   $("#pop").hidden = false;
   $("#closeW").focus();
+}
+
+const PODIUM_RANK = ["1st", "2nd", "3rd"];
+function renderPodium(order) {
+  const podium = $("#stickPodium");
+  podium.innerHTML = "";
+  order.slice(0, 3).forEach((idx, i) => {
+    const li = document.createElement("li");
+    li.className = `podium__place podium__place--${i + 1}`;
+    const rank = document.createElement("span");
+    rank.className = "podium__rank";
+    rank.textContent = PODIUM_RANK[i];
+    const name = document.createElement("span");
+    name.className = "podium__name";
+    name.textContent = S.items[idx] ?? "";
+    li.append(rank, name);
+    podium.appendChild(li);
+  });
+
+  const orderList = $("#stickOrderList");
+  orderList.innerHTML = "";
+  order.forEach((idx) => {
+    const li = document.createElement("li");
+    li.textContent = S.items[idx] ?? "";
+    orderList.appendChild(li);
+  });
+}
+
+function doneSticks(win, order) {
+  if (!S.bg && !previewing) stopMusic();
+  fanfare();
+  stickWinIdx = win;
+  const name = S.items[win];
+  addResult(name);
+
+  const fortune = pickFortune(secureRandom);
+  $("#stickPopHeader").textContent = `Quẻ số ${win + 1}`;
+  $("#stickPopName").textContent = name;
+  $("#stickPopTier").textContent = fortune.tier;
+  const blessing = $("#stickPopBlessing");
+  blessing.innerHTML = "";
+  const phrase = document.createElement("span");
+  phrase.textContent = fortune.blessing.phrase;
+  const gloss = document.createElement("span");
+  gloss.className = "gloss";
+  gloss.textContent = `(${fortune.blessing.gloss})`;
+  blessing.append(phrase, gloss);
+
+  renderPodium(order);
+
+  $("#stickPop").hidden = false;
+  $("#stickKeep").focus();
 }
 
 /* ---------- audio ---------- */
@@ -417,6 +506,25 @@ const TR = {
         kick(t, 0.8);
         noise(t, 1.2, 0.25, 5000);
       }
+    },
+  },
+  tet: {
+    bpm: 108,
+    play(s, t, sp) {
+      const ch = [
+        [60, 64, 67],
+        [62, 67, 69],
+        [57, 60, 64],
+        [55, 60, 62],
+      ][Math.floor(s / 16) % 4];
+      if (s % 4 === 0) {
+        kick(t, 0.75);
+        tone(ch[0] - 24, t, sp * 3, "triangle", 0.09);
+      }
+      if (s % 8 === 4) noise(t, 0.08, 0.18, 2500);
+      if (s % 2 === 0)
+        tone(ch[(s / 2) % 3] + 12, t, sp * 1.6, "square", 0.08);
+      if (s % 16 === 12) tone(ch[2] + 24, t, sp * 2, "triangle", 0.07);
     },
   },
 };
@@ -757,13 +865,60 @@ function unlock(e) {
 window.addEventListener("pointerdown", unlock, true);
 window.addEventListener("keydown", unlock, true);
 
+/* ---------- view switch (wheel <-> sticks) ---------- */
+const MIN_RACE_S = 5; // a stick race needs at least this long; the stored spin time is untouched
+let stickSfx = null; // one engine per AudioContext, created lazily on the first shake
+function shake() {
+  if (cancelRace || spinning || !S.items.length) return;
+  ensureAC();
+  // No AudioContext (unsupported or blocked): race silently rather than throw every frame.
+  if (!stickSfx && ac && master) stickSfx = createStickSfx(ac, master);
+  $("#shakeBtn").disabled = true;
+  if (!userPaused) startMusic();
+  cancelRace = runStickRace({
+    canvas: $("#sticks"),
+    names: [...S.items],
+    duration: Math.max(MIN_RACE_S, S.spin),
+    ending: S.ending,
+    sfx: stickSfx,
+    onEvent: (event) => {
+      if (event.type === "doubleFall") addResultNote(doubleFallNote(S.items, event.sticks));
+    },
+    onDone: (win, order) => {
+      cancelRace = null;
+      $("#shakeBtn").disabled = false;
+      doneSticks(win, order);
+    },
+  });
+}
+/* Stops a race that's still running without declaring a winner: view switch, editing entries
+   and a hashchange all need to abandon the current race cleanly rather than let it finish. */
+function cancelShake() {
+  if (!cancelRace) return;
+  cancelRace();
+  cancelRace = null;
+  $("#shakeBtn").disabled = false;
+  if (!S.bg && !previewing) stopMusic();
+  if (viewUI) viewUI.redraw();
+}
+viewUI = initViewUI({
+  onShake: shake,
+  getNames: () => S.items,
+  onViewChange: () => {
+    cancelShake();
+    cancelSpin();
+  },
+  isRacing: () => !!cancelRace,
+});
+
 /* ---------- events ---------- */
 $("#spinBtn").addEventListener("click", spin);
 document.addEventListener("keydown", (e) => {
   const typing = /INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName);
   if (e.code === "Space" && !typing) {
     e.preventDefault();
-    spin();
+    if (viewUI.getView() === "wheel") spin();
+    else shake();
   }
   if (
     (e.key === "m" || e.key === "M") &&
@@ -775,6 +930,7 @@ document.addEventListener("keydown", (e) => {
   )
     toggleMusic();
   if (e.key === "Escape" && !$("#pop").hidden) $("#pop").hidden = true;
+  if (e.key === "Escape" && !$("#stickPop").hidden) $("#stickPop").hidden = true;
 });
 ["#title", "#items", "#vol", "#spin", "#bg"].forEach((id) =>
   $(id).addEventListener("input", fromForm),
@@ -819,10 +975,8 @@ $("#ending").addEventListener("change", () => {
 $("#preview").addEventListener("click", toggleMusic);
 $("#mbtn").addEventListener("click", toggleMusic);
 $("#shuffle").addEventListener("click", () => {
-  for (let i = S.items.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [S.items[i], S.items[j]] = [S.items[j], S.items[i]];
-  }
+  cancelShake();
+  shuffle(S.items, rand);
   $("#items").value = S.items.join("\n");
   sync();
 });
@@ -844,6 +998,7 @@ $("#closeW").addEventListener("click", () => {
 });
 $("#removeW").addEventListener("click", () => {
   if (winIdx >= 0 && winIdx < S.items.length) {
+    cancelShake();
     S.items.splice(winIdx, 1);
     $("#items").value = S.items.join("\n");
     sync();
@@ -853,8 +1008,25 @@ $("#removeW").addEventListener("click", () => {
 $("#pop").addEventListener("click", (e) => {
   if (e.target.id === "pop") $("#pop").hidden = true;
 });
+$("#stickKeep").addEventListener("click", () => {
+  $("#stickPop").hidden = true;
+  $("#shakeBtn").focus();
+});
+$("#stickRemove").addEventListener("click", () => {
+  if (stickWinIdx >= 0 && stickWinIdx < S.items.length) {
+    cancelShake();
+    S.items.splice(stickWinIdx, 1);
+    $("#items").value = S.items.join("\n");
+    sync();
+  }
+  $("#stickPop").hidden = true;
+});
+$("#stickPop").addEventListener("click", (e) => {
+  if (e.target.id === "stickPop") $("#stickPop").hidden = true;
+});
 window.addEventListener("hashchange", () => {
   if (location.hash !== buildHash()) {
+    cancelShake();
     const o = S.yt + S.ytlist + S.ytt;
     S = readURL();
     toForm();

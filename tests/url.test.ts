@@ -98,6 +98,10 @@ describe("parseState", () => {
     expect(parse(BASE + "#bg=0").bg).toBe(false);
   });
 
+  it("accepts the tet music preset", () => {
+    expect(parse(BASE + "#music=tet").music).toBe("tet");
+  });
+
   it("drops musicurl when a YouTube link is present", () => {
     expect(
       parse(BASE + "#musicurl=https%3A%2F%2Fx.com%2Fa.mp3&yt=dQw4w9WgXcQ&ytt=42"),
