@@ -10,6 +10,9 @@ import { planStickRace, type StickEvent } from "./plan";
 import { drawSticks, type StickScene } from "./render";
 import { createStickPhysics, stickBodies, type StickBodies } from "./physics";
 import type { StickSfx } from "./sfx";
+import { createRaceClock, mapRaceTime } from "./timing";
+
+export { mapRaceTime };
 
 export interface RunStickRaceOptions {
   canvas: HTMLCanvasElement;
@@ -23,13 +26,15 @@ export interface RunStickRaceOptions {
   onDone: (winner: number, order: number[]) => void;
 }
 
-const SLOW_WINDOW_S = 1;
-const SLOW_FACTOR = 0.35;
 const CLIMAX_FRACTION = 0.75;
 const POPUP_MS = 1400;
 const TICKER_MS = 1600;
 const TICKER_MIN_GAP_MS = 1500;
 const FINISH_FALL_S = 0.9;
+/** After landing behind the cup, the winning stick rises to the top of the stage over this long. */
+const FINISH_LIFT_S = 0.7;
+/** Pause between landing and rising, so the drop still reads as a drop. */
+const FINISH_REST_S = 0.25;
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
@@ -37,26 +42,6 @@ const smoothstep = (u: number): number => {
   const c = clamp(u, 0, 1);
   return c * c * (3 - 2 * c);
 };
-
-/**
- * Wall-clock elapsed seconds -> plan time, both spanning [0, duration]. Identity almost
- * everywhere, but the final SLOW_WINDOW_S of *plan* time is stretched to take longer in wall
- * time (slow motion for the climax), while the time before it is compressed just enough that the
- * whole mapping still spans exactly [0, duration] in both directions. Does not touch the plan
- * itself — only how fast the caller walks through it. Falls back to the identity when the race is
- * too short for the slow-mo window to fit.
- */
-export function mapRaceTime(wallElapsed: number, duration: number): number {
-  const t = clamp(wallElapsed, 0, duration);
-  const slowPlan = Math.min(SLOW_WINDOW_S, duration * 0.4);
-  const slowWall = slowPlan / SLOW_FACTOR;
-  const fastWall = duration - slowWall;
-  const fastPlan = duration - slowPlan;
-  if (slowPlan <= 0 || fastWall <= 0) return t;
-  if (t <= fastWall) return (t / fastWall) * fastPlan;
-  const u = (t - fastWall) / slowWall;
-  return fastPlan + u * slowPlan;
-}
 
 /** 0 outside the climax window, ramping linearly to 1 by the end of the race. Drives the
  *  accelerating trống beat; it stays linear so the beat speeds up evenly. */
@@ -135,6 +120,8 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
   const t0 = performance.now();
   let prevPlanT = 0;
   let prevFrameMs = t0;
+  // Slow motion at the end, real time during a double-fall pause (see timing.ts).
+  const clock = createRaceClock(duration, (t) => plan.pausedAt(t));
 
   // Stick positions for the physics, rebuilt only when the canvas size changes.
   let bodySize = "";
@@ -225,7 +212,7 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
     drawSticks(ctx, w, h, scene);
   }
 
-  function renderFinishing(progress: number, nowMs: number) {
+  function renderFinishing(progress: number, lift: number, nowMs: number) {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     if (!w || !h || !ctx) return;
@@ -246,7 +233,7 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
       slide: reducedMotion ? undefined : physics.slide,
       time: duration,
       highlight: [winner],
-      fallen: [{ index: winner, progress }],
+      fallen: [{ index: winner, progress, lift }],
     };
     drawSticks(ctx, w, h, scene);
   }
@@ -255,9 +242,8 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
     if (cancelled) return;
 
     if (phase === "racing") {
-      const wallElapsed = (now - t0) / 1000;
-      if (wallElapsed < duration) {
-        const planT = mapRaceTime(wallElapsed, duration);
+      const planT = clock.advance((now - prevFrameMs) / 1000);
+      if (planT < duration) {
         processEvents(planT, now);
         sfx?.tick(plan.shakeAt(planT), climaxProgressAt(planT, duration));
         renderRacing(planT, now);
@@ -270,10 +256,12 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
       processEvents(duration, now);
     }
 
-    const fallProgress = clamp((now - finishStartMs) / (FINISH_FALL_S * 1000), 0, 1);
-    renderFinishing(fallProgress, now);
+    const finishS = (now - finishStartMs) / 1000;
+    const fallProgress = clamp(finishS / FINISH_FALL_S, 0, 1);
+    const lift = clamp((finishS - FINISH_FALL_S - FINISH_REST_S) / FINISH_LIFT_S, 0, 1);
+    renderFinishing(fallProgress, lift, now);
     prevFrameMs = now;
-    if (fallProgress < 1) {
+    if (lift < 1) {
       rafId = requestAnimationFrame(frame);
       return;
     }

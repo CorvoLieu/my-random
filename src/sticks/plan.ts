@@ -99,7 +99,7 @@ function tide(p: number): number {
 }
 
 export function planStickRace(input: StickPlanInput): StickPlan {
-  const count = clamp(Math.floor(input.count), 1, 60);
+  const count = Math.max(1, Math.floor(input.count));
   const duration = Math.max(0.5, input.duration);
   const winner = clamp(Math.floor(input.winner), 0, count - 1);
   const { ending, rng } = input;

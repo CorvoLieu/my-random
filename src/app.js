@@ -75,12 +75,15 @@ function toForm() {
   $("#ending").value = S.ending;
 }
 function fromForm() {
-  cancelShake();
-  S.title = $("#title").value.trim();
-  S.items = $("#items")
+  const items = $("#items")
     .value.split("\n")
     .map((x) => x.trim())
     .filter(Boolean);
+  // Only a change to the entries abandons a running race; the race already holds its own copy of
+  // the time, and volume/title/background music don't affect it.
+  if (items.join("\n") !== S.items.join("\n")) cancelShake();
+  S.title = $("#title").value.trim();
+  S.items = items;
   S.spin = +$("#spin").value;
   S.vol = +$("#vol").value;
   S.bg = $("#bg").checked;
@@ -222,10 +225,12 @@ function planSpin(n, from, D, ending) {
     },
   };
 }
+let spinId = 0; // bumped to abandon a running spin (see cancelSpin)
 function spin() {
-  if (spinning || !S.items.length) return;
+  if (spinning || cancelRace || !S.items.length) return;
   ensureAC();
   spinning = true;
+  const id = ++spinId;
   $("#spinBtn").disabled = true;
   if (!userPaused) startMusic();
   const D = S.spin,
@@ -233,6 +238,7 @@ function spin() {
     plan = planSpin(S.items.length, from, D, S.ending);
   const t0 = performance.now();
   const step = (now) => {
+    if (id !== spinId) return; // cancelled
     const t = Math.min(D, (now - t0) / 1000);
     rot = from + plan.pos(t);
     draw();
@@ -249,6 +255,14 @@ function spin() {
     }
   };
   requestAnimationFrame(step);
+}
+/* Stops a spin that's still running without declaring a winner (switching away from the wheel). */
+function cancelSpin() {
+  if (!spinning) return;
+  spinId++;
+  spinning = false;
+  $("#spinBtn").disabled = false;
+  if (!S.bg && !previewing) stopMusic();
 }
 /** Adds a winner to the results list (newest first, last 30). */
 function addResult(name) {
@@ -855,7 +869,7 @@ window.addEventListener("keydown", unlock, true);
 const MIN_RACE_S = 5; // a stick race needs at least this long; the stored spin time is untouched
 let stickSfx = null; // one engine per AudioContext, created lazily on the first shake
 function shake() {
-  if (cancelRace || !S.items.length) return;
+  if (cancelRace || spinning || !S.items.length) return;
   ensureAC();
   // No AudioContext (unsupported or blocked): race silently rather than throw every frame.
   if (!stickSfx && ac && master) stickSfx = createStickSfx(ac, master);
@@ -890,7 +904,11 @@ function cancelShake() {
 viewUI = initViewUI({
   onShake: shake,
   getNames: () => S.items,
-  onViewChange: cancelShake,
+  onViewChange: () => {
+    cancelShake();
+    cancelSpin();
+  },
+  isRacing: () => !!cancelRace,
 });
 
 /* ---------- events ---------- */
@@ -980,6 +998,7 @@ $("#closeW").addEventListener("click", () => {
 });
 $("#removeW").addEventListener("click", () => {
   if (winIdx >= 0 && winIdx < S.items.length) {
+    cancelShake();
     S.items.splice(winIdx, 1);
     $("#items").value = S.items.join("\n");
     sync();
@@ -995,6 +1014,7 @@ $("#stickKeep").addEventListener("click", () => {
 });
 $("#stickRemove").addEventListener("click", () => {
   if (stickWinIdx >= 0 && stickWinIdx < S.items.length) {
+    cancelShake();
     S.items.splice(stickWinIdx, 1);
     $("#items").value = S.items.join("\n");
     sync();

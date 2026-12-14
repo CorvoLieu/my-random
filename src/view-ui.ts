@@ -21,6 +21,8 @@ export interface ViewUIHandlers {
   getNames: () => string[];
   /** Called right before the view actually changes, so a running race can be cancelled cleanly. */
   onViewChange?: (view: View) => void;
+  /** True while a race is painting its own frames; the resting cup must not be drawn over it. */
+  isRacing?: () => boolean;
 }
 
 export interface ViewUI {
@@ -116,7 +118,6 @@ export function initViewUI(handlers: ViewUIHandlers): ViewUI {
     endingLabel.textContent = ENDING_LABEL[view];
     endingNatural.textContent = ENDING_NATURAL[view];
     endingDramatic.textContent = ENDING_DRAMATIC[view];
-    copyMsg.textContent = COPY_NOTE;
     hint.textContent = HINT[view];
     drawResting();
   }
@@ -133,9 +134,16 @@ export function initViewUI(handlers: ViewUIHandlers): ViewUI {
   });
   shakeBtn.addEventListener("click", handlers.onShake);
 
-  new ResizeObserver(drawResting).observe(sticksCanvas);
-  if (document.fonts) document.fonts.ready.then(drawResting);
+  // Resizes and late font loads redraw the resting cup, but never over a running race.
+  const redrawIfIdle = () => {
+    if (!handlers.isRacing?.()) drawResting();
+  };
+  new ResizeObserver(redrawIfIdle).observe(sticksCanvas);
+  if (document.fonts) document.fonts.ready.then(redrawIfIdle);
 
+  // Set once: the Copy button reuses this line for its "Copied…" feedback, so a view switch
+  // must not overwrite it.
+  copyMsg.textContent = COPY_NOTE;
   applyView();
 
   return { getView: () => view, redraw: drawResting };

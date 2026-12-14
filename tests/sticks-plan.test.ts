@@ -544,3 +544,19 @@ describe("planStickRace events", () => {
     }
   });
 });
+
+describe("planStickRace beyond 60 entries", () => {
+  it("keeps the drawn winner and gives every stick a finite height", () => {
+    const count = 80;
+    for (const winner of [0, 59, 70, 79]) {
+      const plan = planStickRace({ count, winner, duration: 8, ending: "dramatic", rng: seededRng(winner + 1) });
+      expect(plan.winner).toBe(winner);
+      expect(plan.order[0]).toBe(winner);
+      expect([...plan.order].sort((a, b) => a - b)).toEqual(Array.from({ length: count }, (_, i) => i));
+      for (const t of [0, 2, 4, 6, 8]) {
+        for (let i = 0; i < count; i++) expect(Number.isFinite(plan.heightAt(i, t))).toBe(true);
+      }
+      expect(plan.leaderAt(8)).toBe(winner);
+    }
+  });
+});

@@ -18,8 +18,9 @@ export interface StickScene {
   time: number;
   /** Sticks to glow (leaders). */
   highlight?: number[];
-  /** Sticks tumbling out to the floor, progress 0..1. */
-  fallen?: { index: number; progress: number }[];
+  /** Sticks tumbling out behind the cup (progress 0..1), then optionally rising up to the top of
+   *  the stage so the result reads clearly (lift 0..1, starts once progress is 1). */
+  fallen?: { index: number; progress: number; lift?: number }[];
   /** Extra sideways lean of each stick inside the cup, radians (from the stick physics). */
   lean?: ArrayLike<number>;
   /** Sideways slide of each stick's mouth end across the cup, px (from the stick physics). */
@@ -27,6 +28,12 @@ export interface StickScene {
 }
 
 const TAU = Math.PI * 2;
+/** A fallen stick rising to the top of the stage grows until its name is about this size… */
+const LIFT_FONT_PX = 20;
+/** …but never more than this many times its size in the cup. */
+const LIFT_MAX_SCALE = 2.5;
+/** Where the risen stick ends up, as a share of the stage height from the top. */
+const LIFT_TOP = 0.09;
 
 const CUP_RED = "#b3241b";
 const CUP_RED_DARK = "#7c140f";
@@ -98,7 +105,8 @@ export function drawSticks(
   const shake = clamp(scene.cupShake ?? 0, 0, 1);
 
   drawFloor(ctx, cssW, geo);
-  drawFallenSticks(ctx, cssW, cssH, scene, geo);
+  // A stick that falls out lands behind the cup…
+  drawFallenSticks(ctx, cssW, cssH, scene, geo, "behind");
 
   // The cup is shaken in one steady rhythm: left, right, left… (see shake.ts). The sticks are
   // drawn inside this transform, so they ride along with the cup.
@@ -117,6 +125,9 @@ export function drawSticks(
   drawCupFront(ctx, geo);
 
   ctx.restore();
+
+  // …then rises up in front of it, to the top of the stage, so it's never hidden by the cup.
+  drawFallenSticks(ctx, cssW, cssH, scene, geo, "front");
   ctx.restore();
 }
 
@@ -379,6 +390,7 @@ function drawFallenSticks(
   h: number,
   scene: StickScene,
   geo: CupGeometry,
+  layer: "behind" | "front",
 ): void {
   const list = scene.fallen ?? [];
   if (!list.length) return;
@@ -388,6 +400,8 @@ function drawFallenSticks(
   list.forEach((f, order) => {
     const L = layout[f.index];
     if (!L) return;
+    const lift = clamp(f.lift ?? 0, 0, 1);
+    if ((lift > 0) !== (layer === "front")) return;
     const p = clamp(f.progress, 0, 1);
     const ease = 1 - Math.pow(1 - p, 3);
 
@@ -400,31 +414,52 @@ function drawFallenSticks(
     const restY = geo.floorY - L.width * 0.4;
     const arc = Math.sin(p * Math.PI) * pokeLen * 0.25;
 
-    const x = startX + (restX - startX) * ease;
-    const y = startY + (restY - startY) * ease - arc;
+    let x = startX + (restX - startX) * ease;
+    let y = startY + (restY - startY) * ease - arc;
     // Falls flat away from center, tumbling on the way but settling exactly at restAngle by p=1.
     const restAngle = angle >= 0 ? Math.PI / 2 : -Math.PI / 2;
     const wobble = Math.sin(p * TAU * 2) * (1 - ease) * 0.6;
     const rot = angle + (restAngle - angle) * ease + wobble;
 
     const stickLen = Math.max(40, pokeLen * 0.55);
+    // Rising: from where it landed up to the top of the stage, centred and enlarged so even a
+    // thin stick from a long list reads clearly.
+    let scale = 1;
+    if (lift > 0) {
+      const u = 1 - Math.pow(1 - lift, 3);
+      const bigScale = clamp(
+        Math.min(LIFT_FONT_PX / L.fontSize, LIFT_MAX_SCALE),
+        1,
+        (w * 0.8) / stickLen,
+      );
+      scale = 1 + (bigScale - 1) * u;
+      const topY = Math.max(L.width * bigScale * 1.5, h * LIFT_TOP);
+      x = restX + (geo.cx - restX) * u;
+      y = restY + (topY - restY) * u;
+    }
+
     ctx.save();
     ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    if (lift > 0) {
+      ctx.shadowColor = `rgba(255, 210, 90, ${0.75 * lift})`;
+      ctx.shadowBlur = 18 * lift;
+    }
+    ctx.save();
     ctx.rotate(rot);
     drawStickShaft(ctx, L.width, -stickLen / 2, stickLen / 2);
     drawLacquerCap(ctx, L.width, -stickLen / 2, Math.max(L.width * 2.5, stickLen * 0.25));
     ctx.restore();
 
     if (p >= 0.98) {
-      ctx.save();
-      ctx.translate(x, y);
+      ctx.shadowColor = "transparent";
       ctx.font = `600 ${L.fontSize}px Rubik, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       const maxLen = stickLen * 0.85;
       const label = cachedEllipsize(ctx, scene.names[f.index] ?? "", L.fontSize, maxLen);
       drawLabelText(ctx, label, 0, 0, L.fontSize);
-      ctx.restore();
     }
+    ctx.restore();
   });
 }
