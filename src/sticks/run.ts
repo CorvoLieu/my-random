@@ -8,6 +8,7 @@
 import { secureRandom, seededRng, pickIndex } from "../random";
 import { planStickRace, type StickEvent } from "./plan";
 import { drawSticks, type StickScene } from "./render";
+import { createStickPhysics, stickBodies, type StickBodies } from "./physics";
 import type { StickSfx } from "./sfx";
 
 export interface RunStickRaceOptions {
@@ -110,6 +111,9 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
   const winner = pickIndex(count, secureRandom);
   const seed = Math.floor(secureRandom() * 2 ** 32);
   const plan = planStickRace({ count, winner, duration, ending, rng: seededRng(seed) });
+  // Cosmetic only: how the sticks knock into each other. Its own rng stream, so it can never
+  // change the plan (or the winner, which was drawn above).
+  const physics = createStickPhysics(count, seededRng((seed ^ 0x5f3759df) >>> 0));
 
   const reducedMotion = reducedMotionQuery();
   const banner = document.getElementById("stickBanner");
@@ -133,9 +137,33 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
   let tickerExpiresAtMs = 0;
   let popupStick = -1;
   let popupExpiresAtMs = 0;
+  /** The finalists, once the showdown starts: they stay lit up until the finish. */
+  let showdownSticks: number[] = [];
   let phase: "racing" | "finishing" = "racing";
   let finishStartMs = 0;
   const t0 = performance.now();
+  let prevPlanT = 0;
+  let prevFrameMs = t0;
+
+  // Stick positions for the physics, rebuilt only when the canvas size changes.
+  let bodySize = "";
+  let bodies: StickBodies | null = null;
+  function bodiesFor(w: number, h: number, heights: number[]): StickBodies {
+    const key = `${w}x${h}`;
+    if (!bodies || key !== bodySize) {
+      bodies = stickBodies(count, w, h);
+      bodySize = key;
+    }
+    for (let i = 0; i < count; i++) bodies.reach[i] = Math.max(0, heights[i]) * bodies.cup.depth;
+    return bodies;
+  }
+
+  /** Advances the stick physics and plays a knock for hard hits. Skipped under reduced motion. */
+  function stepPhysics(dt: number, time: number, shake: number, w: number, h: number, heights: number[]) {
+    if (reducedMotion) return;
+    const hit = physics.step(dt, time, shake, bodiesFor(w, h, heights));
+    if (hit > 0) sfx?.knock(hit);
+  }
 
   sfx?.reset();
 
@@ -156,6 +184,13 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
           tickerExpiresAtMs = nowMs + TICKER_MS;
           lastTickerAtMs = nowMs;
         }
+      } else if (event.type === "showdown") {
+        showdownSticks = event.sticks;
+        const many = event.sticks.length >= 3;
+        setTicker(many ? "Ba quẻ giằng co! (Three sticks neck and neck!)" : "Hai quẻ giằng co! (Neck and neck!)");
+        tickerExpiresAtMs = nowMs + TICKER_MS;
+        lastTickerAtMs = nowMs;
+        sfx?.sting();
       } else if (event.type === "doubleFall") {
         sfx?.doubleFall();
       } else if (event.type === "finish") {
@@ -172,7 +207,7 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
     const heights = new Array<number>(count);
     for (let i = 0; i < count; i++) heights[i] = plan.heightAt(i, planT);
 
-    const highlight = topTwo(heights);
+    const highlight = showdownSticks.length ? [...showdownSticks] : topTwo(heights);
     if (popupStick >= 0 && nowMs < popupExpiresAtMs && !highlight.includes(popupStick)) {
       highlight.push(popupStick);
     } else if (nowMs >= popupExpiresAtMs) {
@@ -182,10 +217,17 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
 
     setBanner(plan.pausedAt(planT) ? "Hai quẻ cùng rơi — xin lại! (Two sticks fell — shake again!)" : "");
 
+    const shake = reducedMotion ? 0 : plan.shakeAt(planT);
+    // While the cup is frozen for "shake again", the sticks freeze with it.
+    stepPhysics(plan.pausedAt(planT) ? 0 : planT - prevPlanT, planT, shake, w, h, heights);
+    prevPlanT = planT;
+
     const scene: StickScene = {
       names,
       heights,
-      cupShake: reducedMotion ? 0 : plan.shakeAt(planT),
+      cupShake: shake,
+      lean: reducedMotion ? undefined : physics.lean,
+      slide: reducedMotion ? undefined : physics.slide,
       time: planT,
       highlight,
       zoom: zoomAt(planT, duration, reducedMotion),
@@ -203,10 +245,15 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
     if (nowMs >= tickerExpiresAtMs) setTicker("");
     setBanner("");
 
+    // The cup has stopped; the sticks settle back on their own.
+    stepPhysics((nowMs - prevFrameMs) / 1000, duration, 0, w, h, heights);
+
     const scene: StickScene = {
       names,
       heights,
       cupShake: 0,
+      lean: reducedMotion ? undefined : physics.lean,
+      slide: reducedMotion ? undefined : physics.slide,
       time: duration,
       highlight: [winner],
       fallen: [{ index: winner, progress }],
@@ -225,6 +272,7 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
         processEvents(planT, now);
         sfx?.tick(plan.shakeAt(planT), climaxProgressAt(planT, duration));
         renderRacing(planT, now);
+        prevFrameMs = now;
         rafId = requestAnimationFrame(frame);
         return;
       }
@@ -235,6 +283,7 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
 
     const fallProgress = clamp((now - finishStartMs) / (FINISH_FALL_S * 1000), 0, 1);
     renderFinishing(fallProgress, now);
+    prevFrameMs = now;
     if (fallProgress < 1) {
       rafId = requestAnimationFrame(frame);
       return;

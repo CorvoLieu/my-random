@@ -29,6 +29,9 @@ export interface StickSfx {
   sting(): void;
   /** Two sticks pop up together; the cup freezes right after. */
   doubleFall(): void;
+  /** Sticks knocked into each other (or the cup wall). `strength` is the physics hit strength;
+   *  small hits are ignored and knocks are throttled so a busy bundle doesn't turn into noise. */
+  knock(strength: number): void;
   /** The winning stick clears the cup. */
   finish(): void;
   /** Clears internal timers between races; call when a race starts and when it's cancelled. */
@@ -36,6 +39,19 @@ export interface StickSfx {
 }
 
 const MAX_DT = 0.1; // guards against a stale lastTick after an idle gap between races
+
+/** Hit strength (rad/s, from the stick physics) below which a knock makes no sound. */
+export const KNOCK_THRESHOLD = 0.6;
+/** Hit strength at which a knock is at full volume. */
+const KNOCK_FULL = 4;
+/** Shortest gap between two knock sounds, seconds. */
+const KNOCK_MIN_GAP = 0.045;
+
+/** Volume 0..1 for a knock of this strength; 0 means stay silent. */
+export function knockVolume(strength: number): number {
+  if (!(strength >= KNOCK_THRESHOLD)) return 0;
+  return clamp(0.25 + 0.75 * ((strength - KNOCK_THRESHOLD) / (KNOCK_FULL - KNOCK_THRESHOLD)), 0, 1);
+}
 
 /** Builds a stick-race sound effects engine. `ac` and `dest` are owned by the caller (app.js's
  *  existing AudioContext and master gain node); this module only ever adds nodes into `dest`. */
@@ -131,6 +147,13 @@ export function createStickSfx(ac: AudioContext, dest: AudioNode): StickSfx {
     noiseHit(t, 0.3, 0.1, "bandpass", 2500);
   }
 
+  /** Stick-on-stick knock: a quieter, drier, higher clack scaled by how hard they hit. */
+  function knockAt(t: number, volume: number): void {
+    const hi = 2200 + Math.random() * 1600;
+    noiseHit(t, 0.02 + Math.random() * 0.015, 0.14 * volume, "bandpass", hi, 6);
+  }
+
+  let lastKnock = -Infinity;
   let lastTick = -1;
   let clackPhase = 0;
   let drumPhase = 0;
@@ -167,9 +190,17 @@ export function createStickSfx(ac: AudioContext, dest: AudioNode): StickSfx {
     tick,
     sting: () => sting(ac.currentTime),
     doubleFall: () => crash(ac.currentTime),
+    knock: (strength: number) => {
+      const volume = knockVolume(strength);
+      const now = ac.currentTime;
+      if (volume <= 0 || now - lastKnock < KNOCK_MIN_GAP) return;
+      lastKnock = now;
+      knockAt(now, volume);
+    },
     finish: () => gong(ac.currentTime),
     reset: () => {
       lastTick = -1;
+      lastKnock = -Infinity;
       clackPhase = 0;
       drumPhase = 0;
     },

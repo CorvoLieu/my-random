@@ -460,4 +460,87 @@ describe("planStickRace events", () => {
     expect(dramaticDoubleFall).toBeGreaterThan(draws * 0.15);
     expect(dramaticDoubleFall).toBeLessThan(draws * 0.55);
   });
+
+  it("stages a showdown between the winner and the next two finishers (count >= 2 only)", () => {
+    for (const count of COUNTS) {
+      for (const ending of ENDINGS) {
+        for (const seed of SEEDS) {
+          const winner = seed % count;
+          const plan = planStickRace({ count, winner, duration: DURATION, ending, rng: seededRng(seed) });
+          const showdowns = plan.events.filter((e) => e.type === "showdown");
+          if (count === 1) {
+            expect(showdowns).toHaveLength(0);
+            continue;
+          }
+          expect(showdowns).toHaveLength(1);
+          const e = showdowns[0] as Extract<StickEvent, { type: "showdown" }>;
+          const expected = plan.order.slice(0, Math.min(3, count)).sort((a, b) => a - b);
+          expect(e.sticks).toEqual(expected);
+          expect(e.t).toBeGreaterThan(0);
+          expect(e.t).toBeLessThan(plan.duration * 0.9);
+        }
+      }
+    }
+  });
+
+  it("in the showdown the finalists teeter at the brim, above everyone else, and take turns on top", () => {
+    const duration = 12;
+    for (const count of [3, 8, 30, 60]) {
+      for (const ending of ENDINGS) {
+        for (const seed of SEEDS) {
+          const winner = seed % count;
+          const plan = planStickRace({ count, winner, duration, ending, rng: seededRng(seed) });
+          const show = plan.events.find((e) => e.type === "showdown") as Extract<StickEvent, { type: "showdown" }>;
+          const finalists = new Set(show.sticks);
+          const tailStart = duration * 0.9;
+          // Once they've climbed up (the first 30% of the showdown), until the winner breaks free.
+          const from = show.t + (duration - show.t) * 0.3;
+          const leaders = new Set<number>();
+          const samples = 80;
+          for (let k = 0; k <= samples; k++) {
+            const t = from + ((tailStart - from) * k) / samples;
+            let lowestFinalist = Infinity;
+            let highestOther = -Infinity;
+            for (let i = 0; i < count; i++) {
+              const h = plan.heightAt(i, t);
+              if (finalists.has(i)) {
+                expect(h).toBeGreaterThanOrEqual(0.84);
+                expect(h).toBeLessThanOrEqual(0.97 + 1e-9);
+                lowestFinalist = Math.min(lowestFinalist, h);
+              } else {
+                highestOther = Math.max(highestOther, h);
+              }
+            }
+            expect(lowestFinalist).toBeGreaterThan(highestOther);
+            leaders.add(plan.leaderAt(t));
+          }
+          expect(leaders.size).toBeGreaterThanOrEqual(2);
+        }
+      }
+    }
+  });
+
+  it("the fake-out, when there is one, is a losing finalist lunging for the rim", () => {
+    for (const count of [3, 8, 30]) {
+      for (const seed of SEEDS) {
+        const winner = seed % count;
+        const plan = planStickRace({ count, winner, duration: DURATION, ending: "dramatic", rng: seededRng(seed) });
+        const fake = plan.events.find((e) => e.type === "fakeOut");
+        if (fake && fake.type === "fakeOut") expect([plan.order[1], plan.order[2]]).toContain(fake.stick);
+      }
+    }
+  });
+
+  it("near misses are over before the showdown starts", () => {
+    for (const count of [3, 8, 30]) {
+      for (const ending of ENDINGS) {
+        for (const seed of SEEDS) {
+          const winner = seed % count;
+          const plan = planStickRace({ count, winner, duration: 12, ending, rng: seededRng(seed) });
+          const show = plan.events.find((e) => e.type === "showdown")!;
+          for (const e of plan.events) if (e.type === "nearMiss") expect(e.t).toBeLessThan(show.t);
+        }
+      }
+    }
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cupGeometry, layoutSticks } from "../src/sticks/layout";
+import { cupGeometry, layoutSticks, zoomToFit } from "../src/sticks/layout";
 
 const W = 300;
 const H = 420;
@@ -51,5 +51,41 @@ describe("layoutSticks", () => {
         expect(curLeft).toBeGreaterThanOrEqual(prevRight - TOLERANCE);
       }
     }
+  });
+});
+
+describe("zoomToFit", () => {
+  const anchor = { x: 150, y: 200 };
+  const fits = (p: { x: number; y: number }, zoom: number, margin: number) => {
+    const x = anchor.x + zoom * (p.x - anchor.x);
+    const y = anchor.y + zoom * (p.y - anchor.y);
+    return x >= margin - EPS && x <= W - margin + EPS && y >= margin - EPS && y <= H - margin + EPS;
+  };
+
+  it("gives the requested zoom when everything still fits", () => {
+    expect(zoomToFit([{ x: 150, y: 150 }], anchor.x, anchor.y, W, H, 10, 1.6)).toBeCloseTo(1.6, 9);
+  });
+
+  it("pulls back just enough to keep a tall tip on screen, in every direction", () => {
+    const cases = [
+      { x: 150, y: 30 }, // high above
+      { x: 20, y: 190 }, // far left
+      { x: 290, y: 120 }, // far right and up
+      { x: 150, y: 400 }, // below
+    ];
+    for (const p of cases) {
+      const zoom = zoomToFit([p], anchor.x, anchor.y, W, H, 10, 1.6);
+      expect(zoom).toBeLessThan(1.6);
+      expect(zoom).toBeGreaterThanOrEqual(1);
+      expect(fits(p, zoom, 10)).toBe(true);
+      // ...and not more than needed: a touch more zoom would push it off.
+      if (zoom > 1) expect(fits(p, zoom + 0.01, 10)).toBe(false);
+    }
+  });
+
+  it("never goes below 1, and ignores points on the anchor itself", () => {
+    expect(zoomToFit([{ x: 150, y: -50 }], anchor.x, anchor.y, W, H, 10, 1.6)).toBe(1);
+    expect(zoomToFit([anchor], anchor.x, anchor.y, W, H, 10, 1.6)).toBeCloseTo(1.6, 9);
+    expect(zoomToFit([], anchor.x, anchor.y, W, H, 10, 0.5)).toBe(1);
   });
 });

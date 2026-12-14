@@ -1,8 +1,8 @@
 /**
  * Pure choreography for the Xin xăm stick race. The winner is decided elsewhere (the fair crypto
  * draw); this module only plans how every stick moves over time to arrive there with a good show:
- * a calm start, a jostling build-up, a climax with lead changes, and the winner popping out of the
- * cup at the very end. No DOM, no canvas, no wall-clock — `rng` drives only the choreography.
+ * a calm start, a jostling build-up, a climax with lead changes, a three-way showdown where three
+ * sticks teeter at the brim together, and the winner popping out of the cup at the very end. No DOM, no canvas, no wall-clock — `rng` drives only the choreography.
  */
 import { pickIndex, shuffle, type Rng } from "../random";
 
@@ -20,6 +20,8 @@ export type StickEvent =
   | { type: "fakeOut"; t: number; stick: number }
   | { type: "doubleFall"; t: number; sticks: [number, number] }
   | { type: "reshake"; t: number }
+  /** The final stretch starts: these sticks (2 or 3, in index order) climb to the brim together. */
+  | { type: "showdown"; t: number; sticks: number[] }
   | { type: "finish"; t: number; stick: number };
 
 export interface StickPlan {
@@ -61,7 +63,22 @@ const DOUBLE_FALL_MARGIN = 0.1; // keep clear of tailStart
 const DOUBLE_FALL_WINDOW_LO_FRACTION = 0.55;
 const DOUBLE_FALL_WINDOW_HI_FRACTION = 0.8;
 
+// Showdown: over the last stretch, three finalists (the winner and the next two in `order`) climb
+// to the brim and teeter there, taking turns on top, while the rest of the cup sinks back. Only in
+// the final TAIL_FRACTION does the winner break free.
+const SHOWDOWN_FRACTION = 0.3; // starts this share of the race before the end
+const SHOWDOWN_BRIM = 0.9; // the height they teeter around
+const SHOWDOWN_WOBBLE = 0.045; // how far above/below the brim height they rock (stays under MAX_HEIGHT)
+const SHOWDOWN_HZ = 0.9; // rocking cycles per second
+const SHOWDOWN_RISE_FRACTION = 0.3; // share of the showdown spent climbing up to the brim
+const SHOWDOWN_MIN_RISE = 0.3; // seconds; keeps the climb from snapping in short races
+const SHOWDOWN_CROWD_GAP = 0.04; // the rest of the cup sinks to just above its final height
+const SHOWDOWN_MIN_LENGTH = 0.3; // seconds of showdown kept before the tail, even after a double fall
+
 const LEAD_CHANGE_SAMPLES = 500;
+
+/** Seconds for the cup to go from still to its starting shake force. */
+const SHAKE_WIND_UP = 0.5;
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
@@ -99,12 +116,20 @@ export function planStickRace(input: StickPlanInput): StickPlan {
   finalHeights[winner] = finishHeight;
 
   if (others.length > 0) {
-    const runnerUpFinal = ending === "dramatic" ? 0.85 + rng() * 0.1 : 0.5 + rng() * 0.4;
+    // The two losing finalists end only a whisker apart, just under the rim.
+    const runnerUpFinal = ending === "dramatic" ? 0.88 + rng() * 0.07 : 0.75 + rng() * 0.15;
     finalHeights[others[0]] = runnerUpFinal;
+    let top = Math.max(0.1, runnerUpFinal - 0.08);
+    let restFrom = 1;
+    if (others.length > 1) {
+      const thirdFinal = runnerUpFinal - (0.03 + rng() * 0.05);
+      finalHeights[others[1]] = thirdFinal;
+      top = Math.max(0.1, thirdFinal - 0.1);
+      restFrom = 2;
+    }
 
-    const restCount = others.length - 1;
+    const restCount = others.length - restFrom;
     if (restCount > 0) {
-      const top = Math.max(0.1, runnerUpFinal - 0.08);
       const floor = 0.03;
       const span = Math.max(0, top - floor);
       const gap = span / restCount;
@@ -112,7 +137,7 @@ export function planStickRace(input: StickPlanInput): StickPlan {
       for (let j = 0; j < restCount; j++) {
         const base = top - gap * j;
         const jitter = (rng() - 0.5) * 2 * jitterAmp;
-        finalHeights[others[j + 1]] = clamp(base + jitter, floor * 0.5, top);
+        finalHeights[others[j + restFrom]] = clamp(base + jitter, floor * 0.5, top);
       }
     }
   }
@@ -181,72 +206,6 @@ export function planStickRace(input: StickPlanInput): StickPlan {
     return clamp(h, 0, MAX_HEIGHT);
   }
 
-  function baseHeightAt(i: number, t: number): number {
-    const tt = clamp(t, 0, duration);
-    if (i === winner && tt >= tailStart) {
-      const start = rawHeight(winner, tailStart);
-      const u = (tt - tailStart) / (duration - tailStart || 1);
-      return start + (finishHeight - start) * smoothstep(u);
-    }
-    const raw = rawHeight(i, tt);
-    if (tt >= tailStart) {
-      const u = (tt - tailStart) / (duration - tailStart || 1);
-      const final = finalHeights[i];
-      return raw + (final - raw) * smoothstep(u);
-    }
-    return raw;
-  }
-
-  function baseShakeAt(t: number): number {
-    const p = clamp(t / duration, 0, 1);
-    if (p < 0.75) return clamp(0.05 + 0.2 * (p / 0.75), 0, 1);
-    return clamp(0.25 + 0.75 * ((p - 0.75) / 0.25), 0, 1);
-  }
-
-  // --- suspense events: near-misses, a fake-out, a double fall, all derived from the heights above ---
-  interface Bump {
-    stick: number;
-    center: number;
-    halfWidth: number;
-    amplitude: number;
-  }
-
-  const nearMisses: Bump[] = [];
-  if (others.length > 0) {
-    const nearMissCount = ending === "dramatic" ? 1 + pickIndex(3, rng) : rng() < 0.5 ? 1 : 0;
-    const windowLo = Math.min(duration * 0.2, tailStart);
-    const windowHi = Math.max(windowLo, tailStart - NEAR_MISS_WINDOW_END_MARGIN);
-    const usedSticks = new Set<number>();
-    for (let n = 0; n < nearMissCount; n++) {
-      if (windowHi - windowLo < 1e-6) break;
-      for (let attempt = 0; attempt < 5; attempt++) {
-        const candidates = others.filter((s) => !usedSticks.has(s));
-        if (candidates.length === 0) break;
-        const stick = candidates[pickIndex(candidates.length, rng)];
-        const halfWidth = clamp(duration * NEAR_MISS_HALF_WIDTH_FRACTION, 0.3, 1.2);
-        const center = windowLo + rng() * (windowHi - windowLo);
-        const target = NEAR_MISS_TARGET_MIN + rng() * (NEAR_MISS_TARGET_MAX - NEAR_MISS_TARGET_MIN);
-        const amplitude = target - rawHeight(stick, center);
-        if (amplitude > NEAR_MISS_MIN_AMPLITUDE) {
-          nearMisses.push({ stick, center, halfWidth, amplitude });
-          usedSticks.add(stick);
-          break;
-        }
-      }
-    }
-  }
-
-  let fakeOut: Bump | null = null;
-  if (ending === "dramatic" && others.length > 0 && rng() < 0.6) {
-    const lo = duration * FAKE_OUT_WINDOW_LO_FRACTION;
-    const hi = Math.max(lo, duration * FAKE_OUT_WINDOW_HI_FRACTION);
-    const halfWidth = clamp(duration * FAKE_OUT_HALF_WIDTH_FRACTION, 0.2, 0.5);
-    const center = lo + rng() * (hi - lo);
-    const stick = others[pickIndex(others.length, rng)];
-    const amplitude = clamp(FAKE_OUT_TARGET - baseHeightAt(stick, center), 0.02, 0.4);
-    fakeOut = { stick, center, halfWidth, amplitude };
-  }
-
   interface DoubleFall {
     a: number;
     b: number;
@@ -263,7 +222,14 @@ export function planStickRace(input: StickPlanInput): StickPlan {
   if (ending === "dramatic" && count >= 3 && others.length >= 2 && rng() < 0.35) {
     const extra = DOUBLE_FALL_PAUSE + DOUBLE_FALL_FALL + DOUBLE_FALL_BLEND;
     const t1Min = duration * DOUBLE_FALL_WINDOW_LO_FRACTION;
-    const t1Max = Math.min(duration * DOUBLE_FALL_WINDOW_HI_FRACTION, tailStart - DOUBLE_FALL_MARGIN - extra);
+    // Prefer to be over before the showdown starts; a short race may not have room for that, and
+    // then the showdown waits for the cup instead (see showStart).
+    const beforeShowdown = Math.max(t1Min, duration * (1 - SHOWDOWN_FRACTION) - extra);
+    const t1Max = Math.min(
+      duration * DOUBLE_FALL_WINDOW_HI_FRACTION,
+      tailStart - DOUBLE_FALL_MARGIN - extra,
+      beforeShowdown,
+    );
     if (t1Max >= t1Min && t1Min - DOUBLE_FALL_RISE >= 0) {
       const t1 = t1Min + rng() * (t1Max - t1Min);
       const includeWinner = rng() < 0.5;
@@ -299,6 +265,112 @@ export function planStickRace(input: StickPlanInput): StickPlan {
         settleAmp: [settleA - rawHeight(a, fallEnd), settleB - rawHeight(b, fallEnd)],
       };
     }
+  }
+
+  // --- showdown: the winner and the next two in `order` fight it out at the brim ---
+  const finalists = count >= 2 ? [winner, ...others.slice(0, 2)] : [];
+  const finalistSlot = new Array<number>(count).fill(-1);
+  finalists.forEach((stick, slot) => (finalistSlot[stick] = slot));
+  // Evenly staggered rocking, so the finalists take turns on top; who starts on top is random.
+  const showdownPhase0 = rng() * Math.PI * 2;
+  // After a double fall, the showdown waits for the cup to settle, but always keeps a short stretch.
+  const showStart = Math.min(
+    Math.max(duration * (1 - SHOWDOWN_FRACTION), doubleFall ? doubleFall.blendEnd : 0),
+    Math.max(0, tailStart - SHOWDOWN_MIN_LENGTH),
+  );
+  const showRise = Math.max(SHOWDOWN_MIN_RISE, (duration - showStart) * SHOWDOWN_RISE_FRACTION);
+
+  function teeterAt(slot: number, t: number): number {
+    const s = t - showStart;
+    const phase = showdownPhase0 + (slot * Math.PI * 2) / finalists.length;
+    // The rocking grows as the showdown goes on.
+    const grow = 0.5 + 0.5 * smoothstep(s / Math.max(1e-6, tailStart - showStart));
+    return SHOWDOWN_BRIM + SHOWDOWN_WOBBLE * grow * Math.sin(Math.PI * 2 * SHOWDOWN_HZ * s + phase);
+  }
+
+  /** A stick's height before the finish: the race, reshaped into the showdown near the end. */
+  function preTailHeight(i: number, t: number): number {
+    const raw = rawHeight(i, t);
+    if (finalists.length < 2 || t <= showStart) return raw;
+    const u = smoothstep((t - showStart) / showRise);
+    const slot = finalistSlot[i];
+    if (slot >= 0) return raw + (teeterAt(slot, t) - raw) * u;
+    return raw - u * Math.max(0, raw - (finalHeights[i] + SHOWDOWN_CROWD_GAP));
+  }
+
+  function baseHeightAt(i: number, t: number): number {
+    const tt = clamp(t, 0, duration);
+    if (i === winner && tt >= tailStart) {
+      const start = preTailHeight(winner, tailStart);
+      const u = (tt - tailStart) / (duration - tailStart || 1);
+      return start + (finishHeight - start) * smoothstep(u);
+    }
+    const raw = preTailHeight(i, tt);
+    if (tt >= tailStart) {
+      const u = (tt - tailStart) / (duration - tailStart || 1);
+      const final = finalHeights[i];
+      return raw + (final - raw) * smoothstep(u);
+    }
+    return raw;
+  }
+
+  /** Shake force: firm from the start (after a half-second wind-up), building through the race
+   *  and up to full force across the climax. */
+  function baseShakeAt(t: number): number {
+    const p = clamp(t / duration, 0, 1);
+    const windUp = smoothstep(t / SHAKE_WIND_UP);
+    if (p < 0.75) return clamp((0.45 + 0.2 * (p / 0.75)) * windUp, 0, 1);
+    return clamp((0.65 + 0.35 * ((p - 0.75) / 0.25)) * windUp, 0, 1);
+  }
+
+  // --- suspense events: near-misses, a fake-out, a double fall, all derived from the heights above ---
+  interface Bump {
+    stick: number;
+    center: number;
+    halfWidth: number;
+    amplitude: number;
+  }
+
+  const nearMisses: Bump[] = [];
+  if (others.length > 0) {
+    const nearMissCount = ending === "dramatic" ? 1 + pickIndex(3, rng) : rng() < 0.5 ? 1 : 0;
+    const windowLo = Math.min(duration * 0.2, tailStart);
+    const halfWidth = clamp(duration * NEAR_MISS_HALF_WIDTH_FRACTION, 0.3, 1.2);
+    // Each near miss is over before the showdown starts, so the last stretch belongs to the finalists.
+    const windowHi = Math.max(
+      windowLo,
+      Math.min(tailStart - NEAR_MISS_WINDOW_END_MARGIN, finalists.length >= 2 ? showStart - halfWidth : Infinity),
+    );
+    const usedSticks = new Set<number>();
+    for (let n = 0; n < nearMissCount; n++) {
+      if (windowHi - windowLo < 1e-6) break;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const candidates = others.filter((s) => !usedSticks.has(s));
+        if (candidates.length === 0) break;
+        const stick = candidates[pickIndex(candidates.length, rng)];
+        const center = windowLo + rng() * (windowHi - windowLo);
+        const target = NEAR_MISS_TARGET_MIN + rng() * (NEAR_MISS_TARGET_MAX - NEAR_MISS_TARGET_MIN);
+        const amplitude = target - rawHeight(stick, center);
+        if (amplitude > NEAR_MISS_MIN_AMPLITUDE) {
+          nearMisses.push({ stick, center, halfWidth, amplitude });
+          usedSticks.add(stick);
+          break;
+        }
+      }
+    }
+  }
+
+  let fakeOut: Bump | null = null;
+  if (ending === "dramatic" && others.length > 0 && rng() < 0.6) {
+    const lo = duration * FAKE_OUT_WINDOW_LO_FRACTION;
+    const hi = Math.max(lo, duration * FAKE_OUT_WINDOW_HI_FRACTION);
+    const halfWidth = clamp(duration * FAKE_OUT_HALF_WIDTH_FRACTION, 0.2, 0.5);
+    const center = lo + rng() * (hi - lo);
+    // One of the losing finalists makes a lunge for the rim just before the winner breaks free.
+    const losers = finalists.length > 1 ? finalists.slice(1) : others;
+    const stick = losers[pickIndex(losers.length, rng)];
+    const amplitude = clamp(FAKE_OUT_TARGET - baseHeightAt(stick, center), 0.02, 0.4);
+    fakeOut = { stick, center, halfWidth, amplitude };
   }
 
   function bumpDeltaAt(bumps: readonly Bump[], i: number, t: number): number {
@@ -399,6 +471,9 @@ export function planStickRace(input: StickPlanInput): StickPlan {
   }
   if (fakeOut) {
     events.push({ type: "fakeOut", t: fakeOut.center, stick: fakeOut.stick });
+  }
+  if (finalists.length >= 2) {
+    events.push({ type: "showdown", t: showStart, sticks: [...finalists].sort((a, b) => a - b) });
   }
   if (doubleFall) {
     events.push({ type: "doubleFall", t: doubleFall.t1, sticks: [doubleFall.a, doubleFall.b] });
