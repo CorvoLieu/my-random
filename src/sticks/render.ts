@@ -254,25 +254,30 @@ function drawStickShaft(ctx: CanvasRenderingContext2D, width: number, top: numbe
   ctx.restore();
 }
 
-/** Writes `name` along the visible (out-of-cup) part of a rooted, upright stick, reading bottom-to-top. */
-function drawRisingLabel(
+/** Gap between a stick's tip and the start of its name. */
+const LABEL_TIP_GAP = 6;
+
+/**
+ * Writes `name` on the stick itself: it starts just below the tip and reads downward, so it rises
+ * and sinks with the stick, and whatever has sunk below the rim is hidden by the cup's front wall
+ * like the rest of the stick. The space for it is fixed per stick (`labelLen`), so a name only gets
+ * an ellipsis when it's longer than the stick's label area, never because the stick is low.
+ */
+function drawStickLabel(
   ctx: CanvasRenderingContext2D,
   name: string,
   tipRise: number,
   fontSize: number,
+  labelLen: number,
 ): void {
-  const padding = 4;
-  if (tipRise < fontSize * 0.6) return;
-  const labelLen = Math.max(10, tipRise - padding * 2);
   ctx.save();
   ctx.font = `600 ${fontSize}px Rubik, sans-serif`;
   ctx.fillStyle = INK;
-  ctx.textAlign = "center";
+  ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.translate(0, -padding - labelLen / 2);
-  ctx.rotate(-Math.PI / 2);
-  const label = cachedEllipsize(ctx, name, fontSize, labelLen);
-  ctx.fillText(label, 0, 0);
+  ctx.translate(0, -tipRise + LABEL_TIP_GAP);
+  ctx.rotate(Math.PI / 2);
+  ctx.fillText(cachedEllipsize(ctx, name, fontSize, labelLen), 0, 0);
   ctx.restore();
 }
 
@@ -311,7 +316,7 @@ function drawStandingSticks(
     ctx.shadowBlur = 0;
     ctx.shadowColor = "transparent";
 
-    drawRisingLabel(ctx, scene.names[i] ?? "", tipRise, L.fontSize);
+    drawStickLabel(ctx, scene.names[i] ?? "", tipRise, L.fontSize, pokeLen * 0.85 - LABEL_TIP_GAP);
     ctx.restore();
   }
 }
