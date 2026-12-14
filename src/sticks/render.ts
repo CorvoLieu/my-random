@@ -4,8 +4,8 @@
  * timing loop and no randomness live here; the caller supplies `time` as a phase and `heights` /
  * `fallen` as already-decided state. A later ticket maps the race plan onto this scene.
  */
-import { cupGeometry, layoutSticks, pokeLength, zoomToFit, type CupGeometry, type StickLayout } from "./layout";
-import { cupPose, SWING_HZ } from "./shake";
+import { cupGeometry, layoutSticks, pokeLength, type CupGeometry, type StickLayout } from "./layout";
+import { cupPose } from "./shake";
 import { ellipsize } from "./text";
 
 export interface StickScene {
@@ -20,8 +20,6 @@ export interface StickScene {
   highlight?: number[];
   /** Sticks tumbling out to the floor, progress 0..1. */
   fallen?: { index: number; progress: number }[];
-  /** 1 = whole cup, >1 zooms toward the cup's mouth. */
-  zoom?: number;
   /** Extra sideways lean of each stick inside the cup, radians (from the stick physics). */
   lean?: ArrayLike<number>;
   /** Sideways slide of each stick's mouth end across the cup, px (from the stick physics). */
@@ -98,12 +96,6 @@ export function drawSticks(
 
   const geo = cupGeometry(cssW, cssH);
   const shake = clamp(scene.cupShake ?? 0, 0, 1);
-  const zoom = fitZoom(cssW, cssH, scene, geo, shake);
-  if (zoom > 1) {
-    ctx.translate(geo.cx, geo.mouthY);
-    ctx.scale(zoom, zoom);
-    ctx.translate(-geo.cx, -geo.mouthY);
-  }
 
   drawFloor(ctx, cssW, geo);
   drawFallenSticks(ctx, cssW, cssH, scene, geo);
@@ -126,50 +118,6 @@ export function drawSticks(
 
   ctx.restore();
   ctx.restore();
-}
-
-/** Room kept around the sticks' tips when zooming in, px: enough for the leader glow. */
-const ZOOM_MARGIN = 18;
-
-/**
- * The camera's zoom for this frame: what the scene asks for, pulled back just enough that no
- * standing stick's tip leaves the canvas. It checks the cup at both ends of its swing at the
- * current shake force (not this frame's pose), so the camera doesn't pump with every stroke,
- * and allows a little extra sideways for the sticks' own sliding and tilting.
- */
-function fitZoom(w: number, h: number, scene: StickScene, geo: CupGeometry, shake: number): number {
-  const wanted = clamp(scene.zoom ?? 1, 1, 4);
-  if (wanted <= 1) return 1;
-  const n = scene.names.length;
-  const layout = cachedLayoutSticks(n, w, h);
-  const fallen = new Set((scene.fallen ?? []).map((f) => f.index));
-  const pokeLen = pokeLength(geo);
-  const points: { x: number; y: number }[] = [];
-  // The two extremes of the swing (swingAt = ±1) at the current force.
-  const extremes = [cupPose(0.25 / SWING_HZ, shake, geo.mouthWidth), cupPose(0.75 / SWING_HZ, shake, geo.mouthWidth)];
-  const wiggle = geo.mouthWidth * 0.12;
-  for (let i = 0; i < n; i++) {
-    if (fallen.has(i)) continue;
-    const L = layout[i];
-    const rise = Math.max(0, scene.heights[i] ?? 0) * pokeLen;
-    const half = L.width / 2 + wiggle + rise * 0.12;
-    const lx = L.x + Math.sin(L.angle) * rise;
-    const ly = geo.mouthY - Math.cos(L.angle) * rise;
-    for (const pose of extremes) {
-      // The cup's transform (see drawSticks): rotate by tilt around its base, then shift and lift.
-      const cos = Math.cos(pose.tilt);
-      const sin = Math.sin(pose.tilt);
-      for (const dx of [-half, half]) {
-        const px = lx + dx - geo.cx;
-        const py = ly - geo.cupBottomY;
-        points.push({
-          x: geo.cx + pose.shiftX + cos * px - sin * py,
-          y: geo.cupBottomY - pose.lift + sin * px + cos * py,
-        });
-      }
-    }
-  }
-  return zoomToFit(points, geo.cx, geo.mouthY, w, h, ZOOM_MARGIN, wanted);
 }
 
 function widthAt(geo: CupGeometry, y: number): number {

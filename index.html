@@ -35,17 +35,12 @@
       <div class="wrap">
         <section>
           <h1 id="ttl">What’s for lunch?</h1>
-          <fieldset class="viewToggle" id="viewToggle">
-            <legend class="srOnly">Draw type</legend>
-            <label class="viewOpt">
-              <input type="radio" name="view" id="viewSticks" value="sticks" />
-              <span>Xin xăm (fortune sticks)</span>
-            </label>
-            <label class="viewOpt">
-              <input type="radio" name="view" id="viewWheel" value="wheel" />
-              <span>Wheel</span>
-            </label>
-          </fieldset>
+          <div class="viewPick">
+            <label class="srOnly" for="viewSelect">Draw type</label>
+            <span class="viewSelectWrap">
+              <select id="viewSelect" class="viewSelect"></select>
+            </span>
+          </div>
           <div class="stage">
             <div class="ptr" aria-hidden="true"></div>
             <canvas id="wheel" aria-label="Picker wheel"></canvas>

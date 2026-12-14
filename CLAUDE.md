@@ -23,7 +23,7 @@ Run `npm test` and `npm run build` before calling a change done; CI runs both.
 - `src/music-link.ts`: pasted YouTube / audio URL -> `yt`, `ytlist`, `ytt`, `musicurl`.
 - `src/random.ts`: shared randomness — `secureRandom` (the fair winner draw), `pickIndex`, `shuffle`.
 - `src/view.ts`: the wheel <-> Xin xăm sticks view switch. Holds `DEFAULT_VIEW`, a **temporary Tết flag** — set it back to `"wheel"` after Tết to restore the wheel-only page; nothing else needs to change. The view itself is in-memory only, never part of the share link.
-- `src/view-ui.ts`: wires the view switch to the DOM (segmented toggle, show/hide stage elements, per-view copy like "Spin time" vs "Race time").
+- `src/view-ui.ts`: wires the view switch to the DOM ("Draw type" dropdown built from `VIEWS` in view.ts, show/hide stage elements, per-view copy like "Spin time" vs "Race time").
 - `src/tet-decor.ts`: falling hoa mai petal decoration for the Xin xăm view; cosmetic only, respects `prefers-reduced-motion`.
 - `src/sticks/`: the Xin xăm stick race — `layout.ts` (cup/stick geometry), `render.ts` (canvas drawing), `plan.ts` (pure choreography around a pre-decided winner), `run.ts` (the animation loop), `sfx.ts` (sound effects), `fortune.ts` (cosmetic fortune text), `text.ts` (grapheme-safe ellipsis for stick labels).
 - `src/app.js`: legacy untyped code (canvas wheel, Web Audio synth, YouTube player, UI). It is being split into typed `.ts` modules one piece at a time; prefer moving logic out into a tested `.ts` module over growing this file.

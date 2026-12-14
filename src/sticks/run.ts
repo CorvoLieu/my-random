@@ -1,8 +1,8 @@
 /**
  * Runs one Xin xăm stick race end-to-end: the fair winner is drawn first (secureRandom), the
  * show is choreographed by planStickRace around that winner, and this module drives the renderer
- * every animation frame until the winning stick tumbles out. It owns the camera (zoom, highlight,
- * the wall-time slow-mo near the end) and the suspense-event banner/ticker; it does not touch
+ * every animation frame until the winning stick tumbles out. It owns the highlight, the wall-time
+ * slow-mo near the end, and the suspense-event banner/ticker; it does not touch
  * WheelState, the URL, or music — the caller (src/app.js) handles those around start/cancel/finish.
  */
 import { secureRandom, seededRng, pickIndex } from "../random";
@@ -26,7 +26,6 @@ export interface RunStickRaceOptions {
 const SLOW_WINDOW_S = 1;
 const SLOW_FACTOR = 0.35;
 const CLIMAX_FRACTION = 0.75;
-const MAX_ZOOM = 1.6;
 const POPUP_MS = 1400;
 const TICKER_MS = 1600;
 const TICKER_MIN_GAP_MS = 1500;
@@ -59,16 +58,8 @@ export function mapRaceTime(wallElapsed: number, duration: number): number {
   return fastPlan + u * slowPlan;
 }
 
-function zoomAt(planT: number, duration: number, reducedMotion: boolean): number {
-  if (reducedMotion) return 1;
-  const climaxStart = duration * CLIMAX_FRACTION;
-  if (duration <= climaxStart) return 1;
-  const u = smoothstep((planT - climaxStart) / (duration - climaxStart));
-  return 1 + (MAX_ZOOM - 1) * u;
-}
-
 /** 0 outside the climax window, ramping linearly to 1 by the end of the race. Drives the
- *  accelerating trống beat; unlike zoomAt's easing, this stays linear so the beat speeds up evenly. */
+ *  accelerating trống beat; it stays linear so the beat speeds up evenly. */
 function climaxProgressAt(planT: number, duration: number): number {
   const climaxStart = duration * CLIMAX_FRACTION;
   if (duration <= climaxStart) return 0;
@@ -230,7 +221,6 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
       slide: reducedMotion ? undefined : physics.slide,
       time: planT,
       highlight,
-      zoom: zoomAt(planT, duration, reducedMotion),
     };
     drawSticks(ctx, w, h, scene);
   }
@@ -257,7 +247,6 @@ export function runStickRace(opts: RunStickRaceOptions): () => void {
       time: duration,
       highlight: [winner],
       fallen: [{ index: winner, progress }],
-      zoom: zoomAt(duration, duration, reducedMotion),
     };
     drawSticks(ctx, w, h, scene);
   }

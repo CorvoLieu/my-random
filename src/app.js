@@ -8,6 +8,7 @@ import { initViewUI } from "./view-ui";
 import { runStickRace } from "./sticks/run";
 import { createStickSfx } from "./sticks/sfx";
 import { pickFortune } from "./sticks/fortune";
+import { doubleFallNote } from "./sticks/history";
 
 const $ = (s) => document.querySelector(s);
 const TAU = Math.PI * 2;
@@ -251,13 +252,21 @@ function spin() {
 }
 /** Adds a winner to the results list (newest first, last 30). */
 function addResult(name) {
-  results.unshift(name);
+  pushResult({ text: name, note: false });
+}
+/** Adds a race note (not a winner, e.g. two sticks falling together) to the results list. */
+function addResultNote(text) {
+  pushResult({ text, note: true });
+}
+function pushResult(entry) {
+  results.unshift(entry);
   results = results.slice(0, 30);
   const ol = $("#hist");
   ol.innerHTML = "";
   results.forEach((r) => {
     const li = document.createElement("li");
-    li.textContent = r;
+    li.textContent = r.text;
+    if (r.note) li.className = "hist__note";
     ol.appendChild(li);
   });
 }
@@ -858,6 +867,9 @@ function shake() {
     duration: Math.max(MIN_RACE_S, S.spin),
     ending: S.ending,
     sfx: stickSfx,
+    onEvent: (event) => {
+      if (event.type === "doubleFall") addResultNote(doubleFallNote(S.items, event.sticks));
+    },
     onDone: (win, order) => {
       cancelRace = null;
       $("#shakeBtn").disabled = false;

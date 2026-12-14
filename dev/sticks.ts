@@ -8,10 +8,8 @@ const cv = $<HTMLCanvasElement>("#stage");
 const ctx = cv.getContext("2d")!;
 const countEl = $<HTMLInputElement>("#count");
 const shakeEl = $<HTMLInputElement>("#shake");
-const zoomEl = $<HTMLInputElement>("#zoom");
 const countOut = $<HTMLSpanElement>("#countOut");
 const shakeOut = $<HTMLSpanElement>("#shakeOut");
-const zoomOut = $<HTMLSpanElement>("#zoomOut");
 
 const NAME_POOL = [
   "Nguyễn Văn An",
@@ -57,9 +55,6 @@ countEl.addEventListener("input", () => {
 shakeEl.addEventListener("input", () => {
   shakeOut.textContent = (+shakeEl.value).toFixed(2);
 });
-zoomEl.addEventListener("input", () => {
-  zoomOut.textContent = (+zoomEl.value).toFixed(1);
-});
 $("#randomize").addEventListener("click", randomizeHeights);
 $("#dropOne").addEventListener("click", dropOne);
 
@@ -91,7 +86,6 @@ function frame(now: number): void {
     time: now / 1000,
     highlight: leader >= 0 ? [leader] : [],
     fallen,
-    zoom: +zoomEl.value,
   };
 
   const w = cv.clientWidth;

@@ -1,11 +1,11 @@
 /**
  * Glue between the view switch (wheel <-> sticks) and the DOM. Owns the
- * segmented toggle, shows/hides the wheel vs. sticks stage, and swaps the
+ * "Draw type" dropdown, shows/hides the wheel vs. sticks stage, and swaps the
  * wording that differs between views. The view itself lives only in memory
  * here (see src/view.ts) — it is never written to the URL or storage, and
  * switching it never touches location.hash.
  */
-import { DEFAULT_VIEW, type View } from "./view";
+import { DEFAULT_VIEW, VIEWS, isView, type View } from "./view";
 import { drawSticks } from "./sticks/render";
 
 const $ = <T extends Element = HTMLElement>(sel: string): T =>
@@ -63,8 +63,16 @@ const HINT: Record<View, string> = {
 export function initViewUI(handlers: ViewUIHandlers): ViewUI {
   let view: View = DEFAULT_VIEW;
 
-  const wheelRadio = $<HTMLInputElement>("#viewWheel");
-  const sticksRadio = $<HTMLInputElement>("#viewSticks");
+  const viewSelect = $<HTMLSelectElement>("#viewSelect");
+  for (const { value, label, icon } of VIEWS) {
+    const option = new Option("", value);
+    const iconEl = document.createElement("span");
+    iconEl.className = "viewIcon";
+    iconEl.setAttribute("aria-hidden", "true");
+    iconEl.textContent = icon;
+    option.append(iconEl, document.createTextNode(label));
+    viewSelect.add(option);
+  }
   const wheelCanvas = $<HTMLCanvasElement>("#wheel");
   const sticksCanvas = $<HTMLCanvasElement>("#sticks");
   const pointer = $<HTMLElement>(".ptr");
@@ -102,8 +110,7 @@ export function initViewUI(handlers: ViewUIHandlers): ViewUI {
     spinBtn.hidden = sticks;
     sticksCanvas.hidden = !sticks;
     shakeBtn.hidden = !sticks;
-    wheelRadio.checked = !sticks;
-    sticksRadio.checked = sticks;
+    viewSelect.value = view;
     panelHeading.textContent = PANEL_HEADING[view];
     spinLabel.textContent = SPIN_LABEL[view];
     endingLabel.textContent = ENDING_LABEL[view];
@@ -121,11 +128,8 @@ export function initViewUI(handlers: ViewUIHandlers): ViewUI {
     applyView();
   }
 
-  wheelRadio.addEventListener("change", () => {
-    if (wheelRadio.checked) setView("wheel");
-  });
-  sticksRadio.addEventListener("change", () => {
-    if (sticksRadio.checked) setView("sticks");
+  viewSelect.addEventListener("change", () => {
+    if (isView(viewSelect.value)) setView(viewSelect.value);
   });
   shakeBtn.addEventListener("click", handlers.onShake);
 

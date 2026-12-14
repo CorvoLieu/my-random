@@ -126,3 +126,16 @@ input[type="range"] {
   color: var(--ink);
   font-weight: 600;
 }
+/* A race note (two sticks fell together), not a winner: no number, small and muted. */
+.hist li.hist__note {
+  list-style: none;
+  margin-left: -1.4em;
+  color: var(--mute);
+  font-size: 13px;
+  font-weight: 400;
+  font-style: italic;
+}
+.hist li.hist__note::before {
+  content: "⚠ ";
+  font-style: normal;
+}

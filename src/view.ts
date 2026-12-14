@@ -14,4 +14,14 @@ export type View = "wheel" | "sticks";
 /** Temporary Tết default. After Tết, change this to "wheel" and push; nothing else needs to change. */
 export const DEFAULT_VIEW: View = "sticks";
 
-export const otherView = (v: View): View => (v === "wheel" ? "sticks" : "wheel");
+/**
+ * Every view, in the order the "Draw type" dropdown lists them. Adding a new game means adding its
+ * id to `View` and an entry here (plus wiring its stage in view-ui.ts).
+ */
+export const VIEWS: ReadonlyArray<{ value: View; label: string; icon: string }> = [
+  { value: "sticks", label: "Xin xăm (fortune sticks)", icon: "🏮" },
+  { value: "wheel", label: "Wheel", icon: "🎡" },
+];
+
+/** Narrows a string (e.g. a <select> value) to a View. */
+export const isView = (v: string): v is View => VIEWS.some((o) => o.value === v);

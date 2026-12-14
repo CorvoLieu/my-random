@@ -83,31 +83,3 @@ export function layoutSticks(n: number, w: number, h: number): StickLayout[] {
   }
   return out;
 }
-
-/**
- * The largest zoom, up to `wanted`, that keeps every point inside a `w` × `h` scene with `margin`
- * px to spare, when zooming by scaling around (`anchorX`, `anchorY`). Never below 1: at zoom 1 the
- * scene is drawn as laid out. The camera uses this so a tall stick's tip is never cut off.
- */
-export function zoomToFit(
-  points: ReadonlyArray<{ x: number; y: number }>,
-  anchorX: number,
-  anchorY: number,
-  w: number,
-  h: number,
-  margin: number,
-  wanted: number,
-): number {
-  let zoom = Math.max(1, wanted);
-  // A point at distance d from the anchor lands at anchor + zoom·d, so it fits while zoom ≤ room / d.
-  const limit = (room: number, d: number) => {
-    if (d > 1e-9) zoom = Math.min(zoom, room / d);
-  };
-  for (const p of points) {
-    limit(anchorY - margin, anchorY - p.y); // above the anchor
-    limit(h - margin - anchorY, p.y - anchorY); // below
-    limit(anchorX - margin, anchorX - p.x); // left
-    limit(w - margin - anchorX, p.x - anchorX); // right
-  }
-  return Math.max(1, zoom);
-}
