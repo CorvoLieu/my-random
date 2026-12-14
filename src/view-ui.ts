@@ -40,6 +40,18 @@ const SPIN_LABEL: Record<View, string> = {
   wheel: "Spin time",
   sticks: "Race time",
 };
+const ENDING_LABEL: Record<View, string> = {
+  wheel: "How the wheel stops",
+  sticks: "How the race ends",
+};
+const ENDING_NATURAL: Record<View, string> = {
+  wheel: "Natural: slows down smoothly, like a real wheel",
+  sticks: "Natural: a calm build-up to the finish",
+};
+const ENDING_DRAMATIC: Record<View, string> = {
+  wheel: "Dramatic: long slow crawl that ends near a line",
+  sticks: "Dramatic: lead changes, near-misses and maybe a re-shake",
+};
 const COPY_NOTE =
   "Anyone who opens this link gets the same entries, title, music and settings — in either view.";
 const HINT: Record<View, string> = {
@@ -60,6 +72,9 @@ export function initViewUI(handlers: ViewUIHandlers): ViewUI {
   const shakeBtn = $<HTMLButtonElement>("#shakeBtn");
   const panelHeading = $<HTMLElement>("#panelHeading");
   const spinLabel = $<HTMLElement>("#spinLabel");
+  const endingLabel = $<HTMLElement>("#endingLabel");
+  const endingNatural = $<HTMLElement>("#endingNatural");
+  const endingDramatic = $<HTMLElement>("#endingDramatic");
   const copyMsg = $<HTMLElement>("#copyMsg");
   const hint = $<HTMLElement>("#hintTxt");
 
@@ -91,6 +106,9 @@ export function initViewUI(handlers: ViewUIHandlers): ViewUI {
     sticksRadio.checked = sticks;
     panelHeading.textContent = PANEL_HEADING[view];
     spinLabel.textContent = SPIN_LABEL[view];
+    endingLabel.textContent = ENDING_LABEL[view];
+    endingNatural.textContent = ENDING_NATURAL[view];
+    endingDramatic.textContent = ENDING_DRAMATIC[view];
     copyMsg.textContent = COPY_NOTE;
     hint.textContent = HINT[view];
     drawResting();

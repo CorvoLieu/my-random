@@ -115,15 +115,15 @@
               <label for="spin"
                 ><span id="spinLabel">Spin time</span>
                 <output id="spinO"></output></label
-              ><input type="range" id="spin" min="2" max="20" />
+              ><input type="range" id="spin" min="2" max="30" />
             </div>
           </div>
-          <label for="ending">How the wheel stops</label>
+          <label for="ending" id="endingLabel">How the wheel stops</label>
           <select id="ending">
-            <option value="natural">
+            <option value="natural" id="endingNatural">
               Natural: slows down smoothly, like a real wheel
             </option>
-            <option value="dramatic">
+            <option value="dramatic" id="endingDramatic">
               Dramatic: long slow crawl that ends near a line
             </option>
           </select>
