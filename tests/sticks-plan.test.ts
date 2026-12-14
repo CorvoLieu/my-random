@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planStickRace, type StickPlan } from "../src/sticks/plan";
+import { planStickRace, type StickEvent, type StickPlan } from "../src/sticks/plan";
 import { seededRng } from "../src/random";
 
 const COUNTS = [1, 2, 3, 8, 30, 60];
@@ -51,17 +51,26 @@ describe("planStickRace", () => {
     }
   });
 
-  it("keeps all heights in [0, 0.97] before the last 10%, and only the winner exceeds 1, only in the last 10%", () => {
+  it("keeps all heights in [0, 0.97] before the last 10%, and only the winner exceeds 1 outside a doubleFall window", () => {
     for (const count of COUNTS) {
       for (const ending of ENDINGS) {
         for (const seed of SEEDS) {
           const winner = seed % count;
           const plan = planStickRace({ count, winner, duration: DURATION, ending, rng: seededRng(seed) });
           const tailStart = plan.duration * 0.9;
+          const fall = plan.events.find((e): e is Extract<StickEvent, { type: "doubleFall" }> => e.type === "doubleFall");
+          const reshake = plan.events.find((e) => e.type === "reshake");
+          // The doubleFall choreography rises and falls around the recorded events; give it a
+          // generous margin on both sides rather than hard-coding the internal beat durations.
+          const windowLo = fall ? fall.t - 1 : Infinity;
+          const windowHi = fall && reshake ? reshake.t + 1 : -Infinity;
+          const doubleFallSticks: number[] = fall ? fall.sticks : [];
           const samples = 60;
           for (let k = 0; k <= samples; k++) {
             const t = (k / samples) * plan.duration;
+            const inDoubleFallWindow = t >= windowLo && t <= windowHi;
             for (let i = 0; i < count; i++) {
+              if (inDoubleFallWindow && doubleFallSticks.includes(i)) continue;
               const h = plan.heightAt(i, t);
               if (t < tailStart - 1e-6) {
                 expect(h).toBeLessThanOrEqual(0.97 + 1e-9);
@@ -180,6 +189,7 @@ describe("planStickRace", () => {
         const a = planStickRace({ count, winner: 0, duration: DURATION, ending, rng: seededRng(42) });
         const b = planStickRace({ count, winner: 0, duration: DURATION, ending, rng: seededRng(42) });
         expect(a.order).toEqual(b.order);
+        expect(a.events).toEqual(b.events);
         for (let k = 0; k <= 20; k++) {
           const t = (k / 20) * DURATION;
           for (let i = 0; i < count; i++) {
@@ -220,19 +230,23 @@ describe("planStickRace", () => {
     }
   });
 
-  it("shakeAt rises through the climax and stays in [0, 1]", () => {
+  it("shakeAt rises through the climax and stays in [0, 1], except dropping to 0 during a doubleFall pause", () => {
     for (const seed of SEEDS) {
       const plan = planStickRace({ count: 8, winner: 0, duration: DURATION, ending: "dramatic", rng: seededRng(seed) });
       let prev = -1;
+      let prevPaused = false;
       for (let k = 0; k <= 100; k++) {
         const t = (k / 100) * plan.duration;
         const s = plan.shakeAt(t);
         expect(s).toBeGreaterThanOrEqual(0);
         expect(s).toBeLessThanOrEqual(1);
-        if (t >= plan.duration * 0.75) {
+        const paused = plan.pausedAt(t);
+        if (paused) expect(s).toBe(0);
+        if (t >= plan.duration * 0.75 && !paused && !prevPaused) {
           expect(s).toBeGreaterThanOrEqual(prev - 1e-9);
         }
         prev = s;
+        prevPaused = paused;
       }
     }
   });
@@ -256,5 +270,194 @@ describe("planStickRace", () => {
       expect(secondPlaceCounts[i]).toBeGreaterThan(expected * 0.6);
       expect(secondPlaceCounts[i]).toBeLessThan(expected * 1.4);
     }
+  });
+});
+
+describe("planStickRace events", () => {
+  it("every event references a stick index within range", () => {
+    for (const count of COUNTS) {
+      for (const ending of ENDINGS) {
+        for (const seed of SEEDS) {
+          const winner = seed % count;
+          const plan = planStickRace({ count, winner, duration: DURATION, ending, rng: seededRng(seed) });
+          for (const e of plan.events) {
+            if (e.type === "nearMiss" || e.type === "fakeOut" || e.type === "finish") {
+              expect(e.stick).toBeGreaterThanOrEqual(0);
+              expect(e.stick).toBeLessThan(count);
+            } else if (e.type === "leadChange") {
+              expect(e.from).toBeGreaterThanOrEqual(0);
+              expect(e.from).toBeLessThan(count);
+              expect(e.to).toBeGreaterThanOrEqual(0);
+              expect(e.to).toBeLessThan(count);
+            } else if (e.type === "doubleFall") {
+              for (const s of e.sticks) {
+                expect(s).toBeGreaterThanOrEqual(0);
+                expect(s).toBeLessThan(count);
+              }
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("events are sorted by time, and finish is last at t = duration", () => {
+    for (const count of COUNTS) {
+      for (const ending of ENDINGS) {
+        for (const seed of SEEDS) {
+          const winner = seed % count;
+          const plan = planStickRace({ count, winner, duration: DURATION, ending, rng: seededRng(seed) });
+          for (let i = 1; i < plan.events.length; i++) {
+            expect(plan.events[i].t).toBeGreaterThanOrEqual(plan.events[i - 1].t);
+          }
+          const last = plan.events[plan.events.length - 1];
+          expect(last).toEqual({ type: "finish", t: plan.duration, stick: winner });
+        }
+      }
+    }
+  });
+
+  it("nearMiss events land before the last 10% of the race, never on the winner", () => {
+    for (const count of [3, 8, 30, 60]) {
+      for (const ending of ENDINGS) {
+        for (const seed of SEEDS) {
+          const winner = seed % count;
+          const plan = planStickRace({ count, winner, duration: DURATION, ending, rng: seededRng(seed) });
+          for (const e of plan.events) {
+            if (e.type !== "nearMiss") continue;
+            expect(e.stick).not.toBe(winner);
+            expect(e.t).toBeGreaterThan(0);
+            expect(e.t).toBeLessThan(plan.duration * 0.9);
+          }
+        }
+      }
+    }
+  });
+
+  it("fakeOut events land in the final 15%, never on the winner, dramatic only", () => {
+    for (const count of [3, 8, 30, 60]) {
+      for (const seed of SEEDS) {
+        const winner = seed % count;
+        const natural = planStickRace({ count, winner, duration: DURATION, ending: "natural", rng: seededRng(seed) });
+        expect(natural.events.some((e) => e.type === "fakeOut")).toBe(false);
+
+        const dramatic = planStickRace({ count, winner, duration: DURATION, ending: "dramatic", rng: seededRng(seed) });
+        for (const e of dramatic.events) {
+          if (e.type !== "fakeOut") continue;
+          expect(e.stick).not.toBe(winner);
+          expect(e.t).toBeGreaterThanOrEqual(dramatic.duration * 0.85 - 1e-6);
+          expect(e.t).toBeLessThan(dramatic.duration);
+        }
+      }
+    }
+  });
+
+  it("doubleFall lands between 55% and 80% of the duration, count >= 3, dramatic only, and is followed by a reshake", () => {
+    for (const count of [3, 8, 30, 60]) {
+      for (const seed of SEEDS) {
+        const winner = seed % count;
+        const natural = planStickRace({ count, winner, duration: DURATION, ending: "natural", rng: seededRng(seed) });
+        expect(natural.events.some((e) => e.type === "doubleFall")).toBe(false);
+        expect(natural.events.some((e) => e.type === "reshake")).toBe(false);
+
+        const dramatic = planStickRace({ count, winner, duration: DURATION, ending: "dramatic", rng: seededRng(seed) });
+        const fall = dramatic.events.find((e) => e.type === "doubleFall");
+        const reshake = dramatic.events.find((e) => e.type === "reshake");
+        if (!fall) {
+          expect(reshake).toBeUndefined();
+          continue;
+        }
+        expect(reshake).toBeDefined();
+        expect(fall.t).toBeGreaterThanOrEqual(dramatic.duration * 0.55 - 1e-6);
+        expect(fall.t).toBeLessThanOrEqual(dramatic.duration * 0.8 + 1e-6);
+        expect(reshake!.t).toBeGreaterThan(fall.t);
+      }
+    }
+  });
+
+  it("count 1 or 2 never has a doubleFall (fewer than 3 sticks)", () => {
+    for (const count of [1, 2]) {
+      for (const ending of ENDINGS) {
+        for (const seed of SEEDS) {
+          const plan = planStickRace({ count, winner: 0, duration: DURATION, ending, rng: seededRng(seed) });
+          expect(plan.events.some((e) => e.type === "doubleFall")).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("nothing in the cup moves while it is paused for a doubleFall", () => {
+    let checked = 0;
+    for (const count of [3, 8, 30]) {
+      for (let seed = 1; seed <= 40; seed++) {
+        const plan = planStickRace({ count, winner: seed % count, duration: 10, ending: "dramatic", rng: seededRng(seed) });
+        const fall = plan.events.find((e) => e.type === "doubleFall");
+        const reshake = plan.events.find((e) => e.type === "reshake");
+        if (!fall || !reshake) continue;
+        checked++;
+        for (let i = 0; i < count; i++) {
+          const atStop = plan.heightAt(i, fall.t);
+          for (let k = 1; k <= 10; k++) {
+            const t = fall.t + ((reshake.t - fall.t) * k) / 11;
+            expect(plan.heightAt(i, t)).toBeCloseTo(atStop, 9);
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it("pausedAt is true only between the doubleFall and reshake events", () => {
+    for (const count of [3, 8, 30, 60]) {
+      for (const seed of SEEDS) {
+        const winner = seed % count;
+        const plan = planStickRace({ count, winner, duration: DURATION, ending: "dramatic", rng: seededRng(seed) });
+        const fall = plan.events.find((e) => e.type === "doubleFall");
+        const reshake = plan.events.find((e) => e.type === "reshake");
+        for (let k = 0; k <= 200; k++) {
+          const t = (k / 200) * plan.duration;
+          const paused = plan.pausedAt(t);
+          if (!fall || !reshake) {
+            expect(paused).toBe(false);
+          } else if (paused) {
+            expect(t).toBeGreaterThanOrEqual(fall.t - 1e-9);
+            expect(t).toBeLessThan(reshake.t + 1e-9);
+          }
+        }
+      }
+    }
+  });
+
+  it("frequencies roughly match spec over many seeds (loose bounds)", () => {
+    const count = 8;
+    const winner = 0;
+    const draws = 400;
+    let naturalNearMiss = 0;
+    let dramaticNearMiss = 0;
+    let dramaticFakeOut = 0;
+    let dramaticDoubleFall = 0;
+    for (let seed = 0; seed < draws; seed++) {
+      const rngSeed = seed * 7919 + 1;
+      const natural = planStickRace({ count, winner, duration: DURATION, ending: "natural", rng: seededRng(rngSeed) });
+      if (natural.events.some((e) => e.type === "nearMiss")) naturalNearMiss++;
+      expect(natural.events.some((e) => e.type === "fakeOut")).toBe(false);
+      expect(natural.events.some((e) => e.type === "doubleFall")).toBe(false);
+
+      const dramatic = planStickRace({ count, winner, duration: DURATION, ending: "dramatic", rng: seededRng(rngSeed) });
+      if (dramatic.events.some((e) => e.type === "nearMiss")) dramaticNearMiss++;
+      if (dramatic.events.some((e) => e.type === "fakeOut")) dramaticFakeOut++;
+      if (dramatic.events.some((e) => e.type === "doubleFall")) dramaticDoubleFall++;
+    }
+    // Natural: 0-1 near misses, roughly a coin flip on whether one happens.
+    expect(naturalNearMiss).toBeGreaterThan(draws * 0.25);
+    expect(naturalNearMiss).toBeLessThan(draws * 0.75);
+    // Dramatic: 1-3 near misses are attempted almost every race.
+    expect(dramaticNearMiss).toBeGreaterThan(draws * 0.8);
+    // Dramatic: fake-out ~60% of races.
+    expect(dramaticFakeOut).toBeGreaterThan(draws * 0.4);
+    expect(dramaticFakeOut).toBeLessThan(draws * 0.8);
+    // Dramatic: double fall ~35% of races, subject to timing feasibility.
+    expect(dramaticDoubleFall).toBeGreaterThan(draws * 0.15);
+    expect(dramaticDoubleFall).toBeLessThan(draws * 0.55);
   });
 });
