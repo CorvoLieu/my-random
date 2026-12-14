@@ -109,9 +109,12 @@ export function drawSticks(
   ctx.rotate(tilt);
   ctx.translate(-geo.cx, -geo.cupBottomY);
 
+  // Back to front: the cup, its dark opening and back rim, the sticks, then the cup's front
+  // wall and front rim painted over the sticks, so they sit inside the cup rather than on it.
   drawCupBody(ctx, geo);
+  drawCupOpening(ctx, geo);
   drawStandingSticks(ctx, cssW, cssH, scene, geo);
-  drawCupMouth(ctx, geo);
+  drawCupFront(ctx, geo);
 
   ctx.restore();
   ctx.restore();
@@ -170,14 +173,50 @@ function drawCupBody(ctx: CanvasRenderingContext2D, geo: CupGeometry): void {
   drawGoldBand(ctx, geo, cupTopY + (cupBottomY - cupTopY) * 0.75, bandH);
 }
 
-function drawCupMouth(ctx: CanvasRenderingContext2D, geo: CupGeometry): void {
+/** Radii of the cup's opening, seen slightly from above. */
+function mouthRadii(geo: CupGeometry): { rx: number; ry: number } {
   const rx = geo.cupHalfWidthTop;
-  const ry = Math.max(5, rx * 0.22);
+  return { rx, ry: Math.max(5, rx * 0.22) };
+}
+
+/** The dark inside of the cup and the far half of its rim, behind the sticks. */
+function drawCupOpening(ctx: CanvasRenderingContext2D, geo: CupGeometry): void {
+  const { rx, ry } = mouthRadii(geo);
   ctx.save();
   ctx.beginPath();
   ctx.ellipse(geo.cx, geo.mouthY, rx, ry, 0, 0, TAU);
   ctx.fillStyle = "#3a0f0b";
   ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(geo.cx, geo.mouthY, rx, ry, 0, Math.PI, 0); // upper (far) half
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = GOLD_DARK;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** The near wall of the cup (everything below the front edge of the rim) and the near half of
+ *  the rim, painted over the sticks so their lower parts disappear into the cup. */
+function drawCupFront(ctx: CanvasRenderingContext2D, geo: CupGeometry): void {
+  const { rx, ry } = mouthRadii(geo);
+  const { cx, mouthY, cupBottomY } = geo;
+  const pad = 12; // covers the stroke and the cup's rounded base
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx - rx - pad, mouthY);
+  ctx.lineTo(cx - rx, mouthY);
+  ctx.ellipse(cx, mouthY, rx, ry, 0, Math.PI, 0, true); // lower (near) half, left to right
+  ctx.lineTo(cx + rx + pad, mouthY);
+  ctx.lineTo(cx + rx + pad, cupBottomY + pad * 2);
+  ctx.lineTo(cx - rx - pad, cupBottomY + pad * 2);
+  ctx.closePath();
+  ctx.clip();
+  drawCupBody(ctx, geo);
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(cx, mouthY, rx, ry, 0, Math.PI, 0, true); // lower (near) half
   ctx.lineWidth = 4;
   ctx.strokeStyle = GOLD;
   ctx.stroke();
@@ -267,7 +306,8 @@ function drawStandingSticks(
       ctx.shadowColor = GOLD;
       ctx.shadowBlur = 16 + Math.sin(scene.time * 6) * 4;
     }
-    drawStickShaft(ctx, L.width, -tipRise, 10);
+    // The shaft runs on down into the cup; the cup's front wall (drawn after) hides that part.
+    drawStickShaft(ctx, L.width, -tipRise, pokeLen);
     ctx.shadowBlur = 0;
     ctx.shadowColor = "transparent";
 

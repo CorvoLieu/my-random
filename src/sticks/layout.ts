@@ -48,30 +48,33 @@ export interface StickLayout {
   fontSize: number;
 }
 
-/** Layout for `n` sticks fanning out of a cup mouth inside a `w` x `h` scene. */
+/** Share of the mouth the sticks occupy, so the outer ones still clear the rim. */
+const MOUTH_FILL = 0.84;
+/** How far below the mouth the sticks' lines converge, as a multiple of the cup's height.
+ *  The sticks rest deep in the cup and lean outward from there, so the fan is gentle. */
+const PIVOT_DEPTH = 1.6;
+
+/** Layout for `n` sticks standing in the cup: their bases spread across the opening and each one
+ *  leans along the line from a point deep below the cup, like real sticks resting in an ống xăm. */
 export function layoutSticks(n: number, w: number, h: number): StickLayout[] {
   const count = Math.max(0, Math.floor(n));
   if (count === 0) return [];
 
-  const { cx, mouthWidth } = cupGeometry(w, h);
-  const slot = mouthWidth / count;
-  // Never exceed the slot, so neighboring sticks can't overlap.
-  const width = Math.min(Math.max(slot * 0.72, 2), slot);
-  const maxFan = clamp(0.2 + count * 0.009, 0.2, 0.62);
+  const { cx, mouthWidth, cupTopY, cupBottomY } = cupGeometry(w, h);
+  const usable = mouthWidth * MOUTH_FILL;
+  const slot = usable / count;
   const base = Math.min(w, h);
   const fontSize = clamp(base * 0.045 - count * 0.09, 7, 22);
+  // Never exceed the slot, so neighboring sticks can't overlap; and never fatter than a
+  // stick should look when there are only a few of them.
+  const width = Math.min(Math.max(slot * 0.72, 2), slot, Math.max(6, fontSize * 1.6));
+  const pivotDepth = (cupBottomY - cupTopY) * PIVOT_DEPTH;
 
-  const left = cx - mouthWidth / 2;
+  const left = cx - usable / 2;
   const out: StickLayout[] = [];
   for (let i = 0; i < count; i++) {
-    const t = count === 1 ? 0.5 : i / (count - 1); // 0..1 left to right
-    const spread = t * 2 - 1; // -1..1
-    const x = clamp(
-      left + slot * (i + 0.5),
-      left + width / 2,
-      left + mouthWidth - width / 2,
-    );
-    out.push({ x, angle: spread * maxFan, width, fontSize });
+    const x = left + slot * (i + 0.5);
+    out.push({ x, angle: Math.atan((x - cx) / pivotDepth), width, fontSize });
   }
   return out;
 }
