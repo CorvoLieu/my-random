@@ -40,10 +40,6 @@ const SPIN_LABEL: Record<View, string> = {
   wheel: "Spin time",
   sticks: "Race time",
 };
-const REMOVE_LABEL: Record<View, string> = {
-  wheel: "Remove from wheel",
-  sticks: "Remove from draw",
-};
 const COPY_NOTE =
   "Anyone who opens this link gets the same entries, title, music and settings — in either view.";
 const HINT: Record<View, string> = {
@@ -64,7 +60,6 @@ export function initViewUI(handlers: ViewUIHandlers): ViewUI {
   const shakeBtn = $<HTMLButtonElement>("#shakeBtn");
   const panelHeading = $<HTMLElement>("#panelHeading");
   const spinLabel = $<HTMLElement>("#spinLabel");
-  const removeBtn = $<HTMLElement>("#removeW");
   const copyMsg = $<HTMLElement>("#copyMsg");
   const hint = $<HTMLElement>("#hintTxt");
 
@@ -96,7 +91,6 @@ export function initViewUI(handlers: ViewUIHandlers): ViewUI {
     sticksRadio.checked = sticks;
     panelHeading.textContent = PANEL_HEADING[view];
     spinLabel.textContent = SPIN_LABEL[view];
-    removeBtn.textContent = REMOVE_LABEL[view];
     copyMsg.textContent = COPY_NOTE;
     hint.textContent = HINT[view];
     drawResting();

@@ -41,3 +41,121 @@
 .pop:not([hidden]) .card {
   animation: popin 0.25s ease-out;
 }
+
+/* Xin xăm result scroll: an unrolling paper scroll instead of the plain popin card above. */
+.stickPop .card.scroll {
+  max-width: 480px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--card) 80%, var(--acc) 20%), var(--card));
+  border-color: var(--acc);
+}
+.scroll__header {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--acc);
+  margin: 0 0 4px;
+}
+.scroll__name {
+  font-size: clamp(26px, 5.5vw, 42px);
+  font-weight: 800;
+  line-height: 1.1;
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+.scroll__tier {
+  display: inline-block;
+  margin: 0 0 12px;
+  padding: 4px 14px;
+  border: 2px solid var(--acc);
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 13px;
+}
+.scroll__blessing {
+  margin: 0 0 18px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.scroll__blessing .gloss {
+  display: block;
+  margin-top: 2px;
+  color: var(--mute);
+  font-size: 13px;
+  font-weight: 400;
+  font-style: italic;
+}
+.podium {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px;
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+.podium__place {
+  flex: 1 1 0;
+  max-width: 120px;
+  border: 2px solid var(--line);
+  border-radius: 10px 10px 4px 4px;
+  padding: 8px 6px;
+  background: var(--bg);
+}
+.podium__place--1 {
+  order: 2;
+  padding-top: 18px;
+  border-color: var(--acc);
+}
+.podium__place--2 {
+  order: 1;
+}
+.podium__place--3 {
+  order: 3;
+}
+.podium__rank {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mute);
+}
+.podium__name {
+  display: block;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.scroll__full {
+  text-align: left;
+  margin: 0 0 16px;
+}
+.scroll__full summary {
+  cursor: pointer;
+  font-weight: 600;
+  text-align: center;
+}
+.scroll__order {
+  margin: 10px 0 0;
+  padding-left: 1.4em;
+  max-height: 160px;
+  overflow: auto;
+  font-size: 14px;
+}
+@keyframes unroll {
+  from {
+    transform: scaleY(0.05);
+    opacity: 0;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+.stickPop:not([hidden]) .card.scroll {
+  transform-origin: top center;
+  animation: unroll 0.4s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stickPop:not([hidden]) .card.scroll {
+    animation: none;
+  }
+}

@@ -171,6 +171,31 @@
         </div>
       </div>
     </div>
+    <div
+      class="pop stickPop"
+      id="stickPop"
+      hidden
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="stickPopName"
+      aria-describedby="stickPopHeader stickPopTier stickPopBlessing"
+    >
+      <div class="card scroll">
+        <div class="scroll__header" id="stickPopHeader"></div>
+        <div class="scroll__name" id="stickPopName"></div>
+        <div class="scroll__tier" id="stickPopTier"></div>
+        <p class="scroll__blessing" id="stickPopBlessing"></p>
+        <ol class="podium" id="stickPodium"></ol>
+        <details class="scroll__full">
+          <summary>Show full order</summary>
+          <ol class="scroll__order" id="stickOrderList"></ol>
+        </details>
+        <div class="row">
+          <button class="btn" id="stickRemove">Remove from draw</button>
+          <button class="btn pri" id="stickKeep">Keep and close</button>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -7,6 +7,7 @@ import { pickIndex, secureRandom, shuffle } from "./random";
 import { initViewUI } from "./view-ui";
 import { runStickRace } from "./sticks/run";
 import { createStickSfx } from "./sticks/sfx";
+import { pickFortune } from "./sticks/fortune";
 
 const $ = (s) => document.querySelector(s);
 const TAU = Math.PI * 2;
@@ -31,7 +32,8 @@ let S = defaultState(),
   spinning = false,
   lastIdx = -1,
   results = [],
-  winIdx = -1;
+  winIdx = -1,
+  stickWinIdx = -1;
 
 /* ---------- link <-> state ---------- */
 const readURL = () => parseState(location.search, location.hash);
@@ -247,13 +249,8 @@ function spin() {
   };
   requestAnimationFrame(step);
 }
-function done(win) {
-  spinning = false;
-  $("#spinBtn").disabled = false;
-  if (!S.bg && !previewing) stopMusic();
-  fanfare();
-  winIdx = win;
-  const name = S.items[win];
+/** Adds a winner to the results list (newest first, last 30). */
+function addResult(name) {
   results.unshift(name);
   results = results.slice(0, 30);
   const ol = $("#hist");
@@ -263,9 +260,71 @@ function done(win) {
     li.textContent = r;
     ol.appendChild(li);
   });
+}
+
+function done(win) {
+  spinning = false;
+  $("#spinBtn").disabled = false;
+  if (!S.bg && !previewing) stopMusic();
+  fanfare();
+  winIdx = win;
+  const name = S.items[win];
+  addResult(name);
   $("#who").textContent = name;
   $("#pop").hidden = false;
   $("#closeW").focus();
+}
+
+const PODIUM_RANK = ["1st", "2nd", "3rd"];
+function renderPodium(order) {
+  const podium = $("#stickPodium");
+  podium.innerHTML = "";
+  order.slice(0, 3).forEach((idx, i) => {
+    const li = document.createElement("li");
+    li.className = `podium__place podium__place--${i + 1}`;
+    const rank = document.createElement("span");
+    rank.className = "podium__rank";
+    rank.textContent = PODIUM_RANK[i];
+    const name = document.createElement("span");
+    name.className = "podium__name";
+    name.textContent = S.items[idx] ?? "";
+    li.append(rank, name);
+    podium.appendChild(li);
+  });
+
+  const orderList = $("#stickOrderList");
+  orderList.innerHTML = "";
+  order.forEach((idx) => {
+    const li = document.createElement("li");
+    li.textContent = S.items[idx] ?? "";
+    orderList.appendChild(li);
+  });
+}
+
+function doneSticks(win, order) {
+  if (!S.bg && !previewing) stopMusic();
+  fanfare();
+  stickWinIdx = win;
+  const name = S.items[win];
+  addResult(name);
+
+  const fortune = pickFortune(secureRandom);
+  $("#stickPopHeader").textContent = `Quẻ số ${win + 1}`;
+  $("#stickPopName").textContent = name;
+  $("#stickPopTier").textContent = fortune.tier;
+  const blessing = $("#stickPopBlessing");
+  blessing.innerHTML = "";
+  const phrase = document.createElement("span");
+  phrase.textContent = fortune.blessing.phrase;
+  const gloss = document.createElement("span");
+  gloss.className = "gloss";
+  gloss.textContent = `(${fortune.blessing.gloss})`;
+  blessing.append(phrase, gloss);
+
+  renderPodium(order);
+
+  $("#stickPop").hidden = false;
+  $("#stickKeep").focus();
 }
 
 /* ---------- audio ---------- */
@@ -799,10 +858,10 @@ function shake() {
     duration: Math.max(MIN_RACE_S, S.spin),
     ending: S.ending,
     sfx: stickSfx,
-    onDone: (win) => {
+    onDone: (win, order) => {
       cancelRace = null;
       $("#shakeBtn").disabled = false;
-      done(win);
+      doneSticks(win, order);
     },
   });
 }
@@ -841,6 +900,7 @@ document.addEventListener("keydown", (e) => {
   )
     toggleMusic();
   if (e.key === "Escape" && !$("#pop").hidden) $("#pop").hidden = true;
+  if (e.key === "Escape" && !$("#stickPop").hidden) $("#stickPop").hidden = true;
 });
 ["#title", "#items", "#vol", "#spin", "#bg"].forEach((id) =>
   $(id).addEventListener("input", fromForm),
@@ -916,6 +976,21 @@ $("#removeW").addEventListener("click", () => {
 });
 $("#pop").addEventListener("click", (e) => {
   if (e.target.id === "pop") $("#pop").hidden = true;
+});
+$("#stickKeep").addEventListener("click", () => {
+  $("#stickPop").hidden = true;
+  $("#shakeBtn").focus();
+});
+$("#stickRemove").addEventListener("click", () => {
+  if (stickWinIdx >= 0 && stickWinIdx < S.items.length) {
+    S.items.splice(stickWinIdx, 1);
+    $("#items").value = S.items.join("\n");
+    sync();
+  }
+  $("#stickPop").hidden = true;
+});
+$("#stickPop").addEventListener("click", (e) => {
+  if (e.target.id === "stickPop") $("#stickPop").hidden = true;
 });
 window.addEventListener("hashchange", () => {
   if (location.hash !== buildHash()) {
